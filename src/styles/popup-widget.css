@@ -1,0 +1,705 @@
+/* In-page result popup. Copied from the editor suggestion card and the Coolify 3D buttons.
+   Injected into the popup shadow root so page styles cannot restyle it. */
+
+.st-root {
+  --st-bg: #f4f4f5;
+  --st-text: #18181b;
+  --st-text-secondary: #52525b;
+  --st-text-muted: #a1a1aa;
+  --st-brand: #15803d;
+  --st-brand-text: #15803d;
+  --st-line: rgb(0 0 0 / 0.08);
+  --st-card: #ffffff;
+  --st-shadow: 0 10px 28px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --st-btn-bg: #ffffff;
+  --st-btn-text: #18181b;
+  --st-btn-border: #e5e5e5;
+  --st-btn-hover: #f5f5f5;
+  --st-btn-depth: rgb(0 0 0 / 0.22);
+  --st-primary-from: #22a34a;
+  --st-primary-to: #15803d;
+  --st-primary-border: #166534;
+  --st-primary-depth: #14532d;
+  --st-focus-ring: var(--st-brand);
+  --st-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: light;
+  display: block;
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(680px, calc(100vh - 16px));
+  container-type: inline-size;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--st-bg);
+  color: var(--st-text);
+  box-shadow: var(--st-shadow);
+  font-family:
+    'Geist Sans',
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  text-transform: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.st-root[data-theme='dark'] {
+  --st-bg: #2a2a2a;
+  --st-text: #f4f4f5;
+  --st-text-secondary: #a1a1aa;
+  --st-text-muted: #71717a;
+  --st-brand: #4ade80;
+  --st-brand-text: #4ade80;
+  --st-line: rgb(255 255 255 / 0.08);
+  --st-card: #333333;
+  --st-shadow: 0 12px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --st-btn-bg: rgb(255 255 255 / 0.06);
+  --st-btn-text: #f4f4f5;
+  --st-btn-border: rgb(255 255 255 / 0.1);
+  --st-btn-hover: rgb(255 255 255 / 0.12);
+  --st-btn-depth: rgb(255 255 255 / 0.08);
+  --st-primary-from: #22c55e;
+  --st-primary-to: #15803d;
+  --st-primary-border: #166534;
+  --st-primary-depth: #052e16;
+  color-scheme: dark;
+}
+
+.st-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+  cursor: grab;
+  user-select: none;
+}
+
+.st-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-header:active {
+  cursor: grabbing;
+}
+
+/* Read-only copy puts a long label in the header. Grow the card so it fits. */
+.st-root[data-copy-full='1'] {
+  width: min(440px, calc(100vw - 16px));
+}
+
+.st-logo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.st-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.st-heading strong {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.st-count {
+  color: var(--st-text-secondary);
+  font-size: 12px;
+}
+
+.st-accept-all,
+.st-rewrite,
+.st-close {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.st-rewrite-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.st-rewrite {
+  border: 0;
+  background: transparent;
+  color: var(--st-text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+
+.st-rewrite:hover,
+.st-rewrite[aria-expanded='true'] {
+  color: var(--st-brand-text);
+}
+
+.st-rewrite:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.st-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 3;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--st-card);
+  box-shadow: var(--st-shadow);
+}
+
+.st-menu[hidden] {
+  display: none;
+}
+
+.st-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--st-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.st-menu-item:hover,
+.st-menu-item:focus-visible {
+  background: var(--st-btn-hover);
+}
+
+.st-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.st-filters[hidden] {
+  display: none;
+}
+
+.st-chip {
+  --st-group-accent: var(--st-text-muted);
+  --st-group-text: var(--st-text-secondary);
+  --st-group-surface: var(--st-btn-hover);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--st-card);
+  box-shadow: 0 0 0 1px var(--st-line);
+  color: var(--st-group-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.st-chip[data-group='correctness'] {
+  --st-group-accent: var(--st-correctness-accent);
+  --st-group-text: var(--st-correctness-text);
+  --st-group-surface: var(--st-correctness-surface);
+}
+
+.st-chip[data-group='clarity'] {
+  --st-group-accent: var(--st-clarity-accent);
+  --st-group-text: var(--st-clarity-text);
+  --st-group-surface: var(--st-clarity-surface);
+}
+
+.st-chip[data-group='engagement'] {
+  --st-group-accent: var(--st-engagement-accent);
+  --st-group-text: var(--st-engagement-text);
+  --st-group-surface: var(--st-engagement-surface);
+}
+
+.st-chip[data-group='delivery'] {
+  --st-group-accent: var(--st-delivery-accent);
+  --st-group-text: var(--st-delivery-text);
+  --st-group-surface: var(--st-delivery-surface);
+}
+
+.st-chip[aria-pressed='true'] {
+  background: var(--st-group-surface);
+  box-shadow: 0 0 0 1px var(--st-group-accent);
+}
+
+.st-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--st-group-accent, var(--st-brand));
+}
+
+.st-accept-all {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--st-brand-text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+
+.st-accept-all:disabled {
+  color: var(--st-brand-text);
+  opacity: 1;
+  cursor: default;
+}
+
+.st-copy-short {
+  display: none;
+}
+
+/* A phone sheet clips the long phrase once Close and Rewrite keep a 44px target.
+   "Copy full · N" leaves the wordmark and the suggestion count on one line. */
+@container (max-width: 380px) {
+  .st-accept-all .st-copy-long {
+    display: none;
+  }
+
+  .st-accept-all .st-copy-short {
+    display: inline;
+  }
+}
+
+@container (max-width: 400px) {
+  .st-header-row {
+    gap: 2px;
+  }
+}
+
+.st-accept-all:hover {
+  text-decoration: underline;
+}
+
+.st-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--st-text-secondary);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.st-close:hover {
+  color: var(--st-text);
+  background: var(--st-btn-hover);
+}
+
+.st-notice {
+  margin: 0 0 8px;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+}
+
+.st-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.st-card {
+  --st-group-accent: var(--st-brand);
+  --st-group-text: var(--st-brand-text);
+  padding: 12px 12px 12px 10px;
+  border-radius: 10px;
+  border-left: 3px solid var(--st-group-accent);
+  background: var(--st-card);
+  box-shadow: 0 0 0 1px var(--st-line);
+}
+
+.st-card[data-group='correctness'] {
+  --st-group-accent: var(--st-correctness-accent);
+  --st-group-text: var(--st-correctness-text);
+}
+
+.st-card[data-group='clarity'] {
+  --st-group-accent: var(--st-clarity-accent);
+  --st-group-text: var(--st-clarity-text);
+}
+
+.st-card[data-group='engagement'] {
+  --st-group-accent: var(--st-engagement-accent);
+  --st-group-text: var(--st-engagement-text);
+}
+
+.st-card[data-group='delivery'] {
+  --st-group-accent: var(--st-delivery-accent);
+  --st-group-text: var(--st-delivery-text);
+}
+
+.st-category {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--st-group-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.st-kicker {
+  margin: -2px 0 8px;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+}
+
+.st-rewrite-text {
+  margin: 0 0 10px;
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.st-quote {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.st-quote del {
+  color: #6e6e78;
+  text-decoration: line-through;
+  margin-right: 6px;
+}
+
+.st-root[data-theme='dark'] .st-quote del {
+  color: #b0b0b8;
+}
+
+.st-quote strong {
+  color: var(--st-text);
+  font-weight: 700;
+}
+
+.st-explanation {
+  margin: 0 0 10px;
+  color: var(--st-text-secondary);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.st-btn {
+  --st-depth-color: var(--st-btn-depth);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  white-space: nowrap;
+  border-radius: 8px;
+  border: 1px solid var(--st-btn-border);
+  background: var(--st-btn-bg);
+  color: var(--st-btn-text);
+  box-shadow: 0 2px 0 var(--st-depth-color);
+  appearance: none;
+  outline: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 80ms var(--st-ease),
+    box-shadow 80ms var(--st-ease),
+    background-color 120ms var(--st-ease);
+}
+
+.st-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 var(--st-depth-color);
+  background: var(--st-btn-hover);
+}
+
+.st-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.st-btn-primary {
+  --st-depth-color: var(--st-primary-depth);
+  color: #ffffff;
+  background: linear-gradient(to bottom, var(--st-primary-from), var(--st-primary-to));
+  border-color: var(--st-primary-border);
+}
+
+.st-btn-primary:hover {
+  background: linear-gradient(to bottom, var(--st-primary-from), #16a34a);
+}
+
+.st-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    0 2px 0 var(--st-depth-color),
+    0 0 0 2px var(--st-card),
+    0 0 0 3px var(--st-focus-ring);
+}
+
+.st-btn:hover:focus-visible {
+  box-shadow:
+    0 3px 0 var(--st-depth-color),
+    0 0 0 2px var(--st-card),
+    0 0 0 3px var(--st-focus-ring);
+}
+
+.st-btn:active:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--st-card),
+    0 0 0 3px var(--st-focus-ring);
+}
+
+.st-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--st-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.st-text-btn:hover {
+  color: var(--st-brand-text);
+  text-decoration: underline;
+}
+
+.st-dictionary {
+  flex-basis: 100%;
+}
+
+.st-text-btn,
+.st-accept-all,
+.st-rewrite,
+.st-chip,
+.st-menu-item,
+.st-close,
+.st-done,
+.st-manual {
+  appearance: none;
+  outline: none;
+}
+
+.st-text-btn:focus-visible,
+.st-accept-all:focus-visible,
+.st-rewrite:focus-visible,
+.st-menu-item:focus-visible,
+.st-close:focus-visible,
+.st-done:focus-visible {
+  outline: 1px solid var(--st-focus-ring);
+  outline-offset: 1px;
+}
+
+.st-chip:focus-visible {
+  box-shadow:
+    0 0 0 1px var(--st-line),
+    0 0 0 3px var(--st-bg),
+    0 0 0 4px var(--st-focus-ring);
+}
+
+.st-chip[aria-pressed='true']:focus-visible {
+  box-shadow:
+    0 0 0 1px var(--st-group-accent),
+    0 0 0 3px var(--st-bg),
+    0 0 0 4px var(--st-focus-ring);
+}
+
+.st-manual:focus {
+  border-color: var(--st-focus-ring);
+}
+
+.st-done,
+.st-status {
+  margin: 8px 0 0;
+  color: var(--st-text-secondary);
+  font-size: 13px;
+}
+
+.st-done {
+  color: var(--st-brand-text);
+  font-weight: 650;
+}
+
+.safetyper-popup-content {
+  position: relative;
+}
+
+.st-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--st-bg);
+  pointer-events: auto;
+}
+
+/* The overlay box ends at the content padding edge. Coolify buttons paint a
+   2px depth shadow (3px on hover, plus translate) past that edge, so the
+   green and grey lips show under the overlay. Keep their layout, hide the
+   paint, and clip anything that still sticks out. */
+.safetyper-popup-content:has(.st-loading-overlay) > :not(.st-loading-overlay) {
+  visibility: hidden;
+}
+
+.safetyper-popup-content:has(.st-loading-overlay),
+.st-root[data-placement='sheet'] .safetyper-popup-content:has(.st-loading-overlay) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .st-loading-overlay {
+    animation: st-loading-fade 120ms var(--st-ease);
+  }
+}
+
+@keyframes st-loading-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.st-loading,
+.st-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+.st-error {
+  color: #b91c1c;
+}
+
+.st-root[data-theme='dark'] .st-error {
+  color: #fca5a5;
+}
+
+.st-root[data-placement='sheet'] {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.st-root[data-placement='sheet'] .st-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  margin-bottom: 0;
+  padding-bottom: 10px;
+  background: var(--st-bg);
+}
+
+.st-root[data-placement='sheet'] .safetyper-popup-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.st-card.is-leaving {
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    max-height 180ms var(--st-ease),
+    opacity 160ms var(--st-ease),
+    padding 180ms var(--st-ease),
+    margin 180ms var(--st-ease);
+}
+
+@media (pointer: coarse) {
+  .st-chip {
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  .st-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .st-btn {
+    height: 44px;
+    padding: 0 14px;
+  }
+
+  .st-accept-all,
+  .st-rewrite {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-card.is-leaving,
+  .st-loading-overlay {
+    transition: none;
+    animation: none;
+  }
+}
+
+.st-manual {
+  width: 100%;
+  min-height: 72px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  color: var(--st-text);
+  font: inherit;
+  resize: vertical;
+}
