@@ -36,18 +36,22 @@ internal sealed class CorrectionContext : ApplicationContext
     private readonly ToolStripMenuItem toggle;
     private readonly Hotkey hotkey;
     private readonly SuggestionCard card;
+    private readonly SuggestionKeys keys;
     private Field? previous;
     private Suggestion? suggestion;
     private CancellationTokenSource? request;
     private long lastEdit;
     private EditedLine? pending;
     private bool applying;
+    private Suggestion? recentlyApplied;
+    private Suggestion? fallbackUndo;
 
     public CorrectionContext(bool enable, string? groqKey)
     {
         client = new RewriteClient(groqKey);
         hotkey = new Hotkey(Apply);
         card = new SuggestionCard(Apply);
+        keys = new SuggestionKeys(card, Apply, InvalidateSuggestion, UndoFallback);
         toggle = new ToolStripMenuItem("Enable live correction", null, (_, _) => Toggle());
         var menu = new ContextMenuStrip();
         menu.Items.Add(toggle);
@@ -67,16 +71,17 @@ internal sealed class CorrectionContext : ApplicationContext
 
     private void Toggle()
     {
-        if (!hotkey.Registered)
+        if (!hotkey.Registered && !keys.Registered)
         {
-            Show("Ctrl+Alt+Shift+G is unavailable. Close the app using it and restart Safetyper.");
-            return;
+            Show("Keyboard shortcuts are unavailable. Click a suggestion to apply it.");
         }
 
         toggle.Checked = !toggle.Checked;
         toggle.Text = toggle.Checked ? "Pause live correction" : "Enable live correction";
         tray.Text = toggle.Checked ? "Safetyper · Listening" : "Safetyper · Paused";
         previous = null;
+        recentlyApplied = null;
+        ClearFallbackUndo();
         InvalidateSuggestion();
     }
 
@@ -89,6 +94,8 @@ internal sealed class CorrectionContext : ApplicationContext
         if (!SameField(previous, field))
         {
             previous = field;
+            recentlyApplied = null;
+            ClearFallbackUndo();
             InvalidateSuggestion();
             return;
         }
@@ -98,10 +105,13 @@ internal sealed class CorrectionContext : ApplicationContext
         if (field.Text != previous.Text)
         {
             var edited = EditedLine.Find(previous.Text, field.Text);
+            var reverted = recentlyApplied is { } applied && SameSnapshot(applied.Field, field);
+            recentlyApplied = null;
+            ClearFallbackUndo();
             previous = field;
             InvalidateSuggestion();
             lastEdit = Environment.TickCount64;
-            pending = edited;
+            pending = reverted ? null : edited;
             return;
         }
         if (pending is not { } line || Environment.TickCount64 - lastEdit < 280)
@@ -124,6 +134,7 @@ internal sealed class CorrectionContext : ApplicationContext
                 {
                     suggestion = new Suggestion(field, line.Offset, line.Text, corrected);
                     card.Render(anchor, corrected);
+                    keys.Arm(field.Window);
                 }
             }
         }
@@ -154,10 +165,12 @@ internal sealed class CorrectionContext : ApplicationContext
             return;
 
         InvalidateSuggestion();
+        ClearFallbackUndo();
         applying = true;
         try
         {
-            await ApplyCorrection(candidate);
+            if (await ApplyCorrection(candidate))
+                recentlyApplied = candidate;
         }
         finally
         {
@@ -166,10 +179,38 @@ internal sealed class CorrectionContext : ApplicationContext
         }
     }
 
-    private async Task ApplyCorrection(Suggestion candidate)
+    private async Task<bool> ApplyCorrection(Suggestion candidate)
     {
         var field = candidate.Field;
         var expected = candidate.Replacement;
+        try
+        {
+            if (!await TextRangeEdit.WaitForModifiers() || !IsCurrent())
+                return false;
+
+            if (TextRangeEdit.Replace(field.Element, field.Text[..candidate.Offset], candidate.Original,
+                candidate.Corrected, IsCurrent))
+            {
+                for (var attempt = 0; attempt < 8; attempt++)
+                {
+                    await Task.Delay(20);
+                    var after = ReadField();
+                    if (!SameField(field, after))
+                        return false;
+                    if (after!.Text == expected)
+                        return true;
+                }
+                Show("Safetyper couldn't confirm the correction in this app.");
+                return false;
+            }
+        }
+        catch (Exception ex) when (IsAutomationError(ex))
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
+
+        if (!IsCurrent())
+            return false;
         if (field.Value is not null)
         {
             try
@@ -183,48 +224,74 @@ internal sealed class CorrectionContext : ApplicationContext
             var after = ReadField();
             if (SameField(field, after) && after!.Text == expected)
             {
-                try
-                {
-                    TextRangeEdit.MoveCaretToEnd(after.Element, field.Text[..candidate.Offset], candidate.Corrected,
-                        () => SameSnapshot(after, ReadField()));
-                }
-                catch (Exception ex) when (IsAutomationError(ex))
-                {
-                    System.Diagnostics.Debug.WriteLine(ex);
-                }
-                return;
+                MoveCaret(after, candidate.Offset, candidate.Corrected);
+                fallbackUndo = new Suggestion(after, candidate.Offset, candidate.Corrected, candidate.Original);
+                keys.ArmUndo(field.Window);
+                return true;
             }
             if (!SameSnapshot(field, after))
             {
                 Show("The app changed the field while applying the correction.");
-                return;
+                return false;
             }
         }
 
+        Show("Safetyper couldn't confirm the correction in this app.");
+        return false;
+
+        bool IsCurrent() => toggle.Checked && SameSnapshot(field, ReadField());
+    }
+
+    private async void UndoFallback()
+    {
+        var candidate = fallbackUndo;
+        ClearFallbackUndo();
+        if (candidate is null || applying)
+            return;
+
+        if (!SameSnapshot(candidate.Field, ReadField()))
+        {
+            if (await TextRangeEdit.WaitForModifiers() && GetForegroundWindow() == candidate.Field.Window)
+                TextRangeEdit.ReplayUndo();
+            return;
+        }
+        InvalidateSuggestion();
+        recentlyApplied = null;
         try
         {
-            if (await TextRangeEdit.WaitForModifiers() && IsCurrent() &&
-                TextRangeEdit.Replace(field.Element, field.Text[..candidate.Offset], candidate.Original,
-                    candidate.Corrected, IsCurrent))
+            candidate.Field.Value!.SetValue(candidate.Replacement);
+            var after = ReadField();
+            if (SameField(candidate.Field, after) && after!.Text == candidate.Replacement)
             {
-                for (var attempt = 0; attempt < 4; attempt++)
-                {
-                    await Task.Delay(20);
-                    var after = ReadField();
-                    if (!SameField(field, after))
-                        return;
-                    if (after!.Text == expected)
-                        return;
-                }
+                previous = after;
+                MoveCaret(after, candidate.Offset, candidate.Corrected);
+                return;
             }
         }
         catch (Exception ex) when (IsAutomationError(ex))
         {
             System.Diagnostics.Debug.WriteLine(ex);
         }
-        Show("Safetyper couldn't confirm the correction in this app.");
+        Show("Safetyper couldn't undo the rewrite in this app.");
+    }
 
-        bool IsCurrent() => toggle.Checked && SameSnapshot(field, ReadField());
+    private void ClearFallbackUndo()
+    {
+        fallbackUndo = null;
+        keys.DisarmUndo();
+    }
+
+    private static void MoveCaret(Field field, int offset, string line)
+    {
+        try
+        {
+            TextRangeEdit.MoveCaretToEnd(field.Element, field.Text[..offset], line,
+                () => SameSnapshot(field, ReadField()));
+        }
+        catch (Exception ex) when (IsAutomationError(ex))
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
     }
 
     private static Field? ReadField()
@@ -280,6 +347,7 @@ internal sealed class CorrectionContext : ApplicationContext
     private void InvalidateSuggestion()
     {
         suggestion = null;
+        keys.Disarm();
         card.Hide();
         pending = null;
         request?.Cancel();
@@ -292,6 +360,7 @@ internal sealed class CorrectionContext : ApplicationContext
         if (disposing)
         {
             timer.Dispose();
+            keys.Dispose();
             card.Dispose();
             request?.Cancel();
             client.Dispose();

@@ -8,7 +8,7 @@ internal sealed class SuggestionCard : Form
         TextAlign = ContentAlignment.MiddleLeft,
         UseMnemonic = false,
         Cursor = Cursors.Hand,
-        AccessibleDescription = "Accept this rewrite. Keyboard shortcut: Ctrl+Alt+Shift+G.",
+        AccessibleDescription = "Tab to accept. Escape to dismiss. Fallback: Ctrl+Alt+Shift+G.",
     };
 
     public SuggestionCard(Action apply)

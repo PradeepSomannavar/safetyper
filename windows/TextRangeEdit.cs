@@ -83,7 +83,17 @@ internal static class TextRangeEdit
             inputs[index * 2] = Input.Key(text[index], 0x0004);
             inputs[index * 2 + 1] = Input.Key(text[index], 0x0004 | 0x0002);
         }
-        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
+        // A partial insertion still needs verification and must not be retried.
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != 0;
+    }
+
+    public static void ReplayUndo()
+    {
+        const ushort control = 0x11;
+        const ushort z = 0x5a;
+        Input[] keys = [Input.VirtualKey(control, 0), Input.VirtualKey(z, 0),
+            Input.VirtualKey(z, 2), Input.VirtualKey(control, 2)];
+        SendInput((uint)keys.Length, keys, Marshal.SizeOf<Input>());
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -96,6 +106,12 @@ internal static class TextRangeEdit
         {
             Type = 1,
             Payload = new InputPayload { Keyboard = new KeyboardInput { Scan = character, Flags = flags } },
+        };
+
+        public static Input VirtualKey(ushort key, uint flags) => new()
+        {
+            Type = 1,
+            Payload = new InputPayload { Keyboard = new KeyboardInput { VirtualKey = key, Flags = flags } },
         };
     }
 
