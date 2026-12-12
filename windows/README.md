@@ -1,6 +1,6 @@
 # Safetyper for Windows
 
-Safetyper offers one polished rewrite of the line you’re typing after a short pause. It fixes spelling and grammar and can rephrase the line while preserving your meaning and tone. The suggestion appears near the caret. Click the suggestion or press **Ctrl+Alt+Shift+G** to apply it. Continuing to type clears the suggestion.
+Safetyper checks the line you’re typing after a short pause. Natural chat and prompt drafts stay quiet. When a change improves spelling, grammar, or clarity, Safetyper offers one rewrite that preserves your meaning and tone. It suppresses suggestions that change protected names, numbers, links, handles, or inline code. The suggestion appears near the caret. Click it or press **Ctrl+Alt+Shift+G** to apply it. Continuing to type clears it.
 
 From the repository root, start the companion with the .NET 8 SDK:
 
