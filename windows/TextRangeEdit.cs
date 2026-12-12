@@ -20,35 +20,55 @@ internal static class TextRangeEdit
     public static bool Replace(AutomationElement element, string prefix, string original, string corrected,
         Func<bool> isCurrent)
     {
-        if (corrected.Any(char.IsControl) ||
-            !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) ||
-            pattern is not TextPattern editor || editor.SupportedTextSelection == SupportedTextSelection.None)
+        if (corrected.Any(char.IsControl) || !TryFind(element, prefix, original, out var editor, out var match) ||
+            !isCurrent())
             return false;
 
+        match.Select();
+        var selection = editor.GetSelection();
+        if (!isCurrent() || selection.Length != 1 || !selection[0].Compare(match))
+            return false;
+        return TypeUnicode(corrected);
+    }
+
+    public static void MoveCaretToEnd(AutomationElement element, string prefix, string corrected, Func<bool> isCurrent)
+    {
+        if (!TryFind(element, prefix, corrected, out _, out var match) || !isCurrent())
+            return;
+
+        match.MoveEndpointByRange(TextPatternRangeEndpoint.Start, match, TextPatternRangeEndpoint.End);
+        match.Select();
+    }
+
+    private static bool TryFind(AutomationElement element, string prefix, string text,
+        out TextPattern editor, out TextPatternRange match)
+    {
+        editor = null!;
+        match = null!;
+        if (!element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) ||
+            pattern is not TextPattern available || available.SupportedTextSelection == SupportedTextSelection.None)
+            return false;
+
+        editor = available;
         var search = editor.DocumentRange;
         var expectedPrefix = Normalize(prefix);
         for (var attempt = 0; attempt < 20; attempt++)
         {
-            var match = search.FindText(original, backward: true, ignoreCase: false);
-            if (match is null)
+            var found = search.FindText(text, backward: true, ignoreCase: false);
+            if (found is null)
                 return false;
 
             var before = editor.DocumentRange;
-            before.MoveEndpointByRange(TextPatternRangeEndpoint.End, match, TextPatternRangeEndpoint.Start);
+            before.MoveEndpointByRange(TextPatternRangeEndpoint.End, found, TextPatternRangeEndpoint.Start);
             var actualPrefix = Normalize(before.GetText(-1));
             if (actualPrefix == expectedPrefix)
             {
-                if (!isCurrent())
-                    return false;
-                match.Select();
-                var selection = editor.GetSelection();
-                if (!isCurrent() || selection.Length != 1 || !selection[0].Compare(match))
-                    return false;
-                return TypeUnicode(corrected);
+                match = found;
+                return true;
             }
             if (actualPrefix.Length <= expectedPrefix.Length)
                 return false;
-            search.MoveEndpointByRange(TextPatternRangeEndpoint.End, match, TextPatternRangeEndpoint.Start);
+            search.MoveEndpointByRange(TextPatternRangeEndpoint.End, found, TextPatternRangeEndpoint.Start);
         }
         return false;
     }

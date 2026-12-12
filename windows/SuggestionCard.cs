@@ -1,54 +1,36 @@
-using System.Text.RegularExpressions;
-
 namespace Safetyper.Windows;
 
 internal sealed class SuggestionCard : Form
 {
-    private readonly Label sentence = new() { AutoSize = true, MaximumSize = new Size(360, 0) };
-    private readonly Label words = new()
+    private readonly RewriteButton accept = new()
     {
-        AutoSize = true, MaximumSize = new Size(360, 0), ForeColor = Color.FromArgb(14, 104, 80),
+        FlatStyle = FlatStyle.Flat,
+        TextAlign = ContentAlignment.MiddleLeft,
+        UseMnemonic = false,
+        Cursor = Cursors.Hand,
+        AccessibleDescription = "Accept this rewrite. Keyboard shortcut: Ctrl+Alt+Shift+G.",
     };
-    private readonly Button accept = new() { AutoSize = true, FlatStyle = FlatStyle.Flat };
 
     public SuggestionCard(Action apply)
     {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        BackColor = Color.FromArgb(27, 52, 55);
-        Padding = new Padding(1);
         TopMost = true;
         Font = new Font("Segoe UI", 10);
-        AccessibleName = "Safetyper correction suggestion";
-        var content = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Padding = new Padding(13, 10, 13, 10),
-            BackColor = Color.FromArgb(249, 252, 250),
-            ForeColor = Color.FromArgb(27, 52, 55),
-        };
-        sentence.Font = new Font(Font, FontStyle.Bold);
-        accept.Margin = new Padding(3, 7, 3, 0);
+        accept.Font = Font;
+        accept.Dock = DockStyle.Fill;
         accept.Click += (_, _) => apply();
-        content.Controls.AddRange([sentence, words, accept]);
-        Controls.Add(content);
+        Controls.Add(accept);
     }
 
     protected override bool ShowWithoutActivation => true;
 
     protected override void WndProc(ref Message message)
     {
-        const int MouseActivate = 0x0021;
-        const int NoActivate = 3;
-        if (message.Msg == MouseActivate)
+        if (message.Msg == 0x0021) // WM_MOUSEACTIVATE
         {
-            message.Result = new IntPtr(NoActivate);
+            message.Result = new IntPtr(3); // MA_NOACTIVATE
             return;
         }
         base.WndProc(ref message);
@@ -58,104 +40,66 @@ internal sealed class SuggestionCard : Form
     {
         get
         {
-            const int NoActivate = 0x08000000;
-            const int ToolWindow = 0x00000080;
             var parameters = base.CreateParams;
-            parameters.ExStyle |= NoActivate | ToolWindow;
+            parameters.ExStyle |= 0x08000000 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
             return parameters;
         }
     }
 
-    public void Render(IntPtr window, string original, string corrected, bool ready)
+    public void Render(Rectangle anchor, string rewrite)
     {
-        sentence.Text = corrected.Length <= 220 ? corrected : corrected[..220] + "…";
-        words.Visible = ready;
-        words.Text = ready ? WordCorrections.Describe(original, corrected) : "";
-        accept.Text = ready ? "Apply  ·  Ctrl+Alt+Shift+G" : "Checking sentence…";
-        accept.Enabled = ready;
-        var screen = Screen.FromHandle(window).WorkingArea;
-        var size = GetPreferredSize(Size.Empty);
-        Location = new Point(screen.Right - size.Width - 20, screen.Bottom - size.Height - 20);
+        var screen = Screen.FromRectangle(anchor).WorkingArea;
+        const int gap = 5;
+        var maxWidth = Math.Min(440, screen.Width);
+        accept.Text = rewrite;
+        var size = accept.Measure(maxWidth);
+        var width = size.Width;
+        var height = Math.Min(screen.Height, size.Height);
+        var top = anchor.Bottom + gap + height <= screen.Bottom
+            ? anchor.Bottom + gap : anchor.Top - gap - height;
+        Bounds = new Rectangle(
+            Math.Clamp(anchor.Left, screen.Left, screen.Right - width),
+            Math.Clamp(top, screen.Top, screen.Bottom - height), width, height);
         if (!Visible)
             Show();
     }
-}
 
-internal static class WordCorrections
-{
-    private static readonly Regex Words = new(@"\p{L}+(?:['’]\p{L}+)*");
-    private static readonly Regex Tokens = new(@"\p{L}+(?:['’]\p{L}+)*|[^\s]");
-    private static readonly Dictionary<string, string> Typos = new(StringComparer.OrdinalIgnoreCase)
+    private sealed class RewriteButton : Button
     {
-        ["teh"] = "the",
-        ["adn"] = "and",
-        ["recieve"] = "receive",
-        ["recieved"] = "received",
-        ["seperate"] = "separate",
-        ["definately"] = "definitely",
-        ["becuase"] = "because",
-        ["tommorow"] = "tomorrow",
-        ["speell"] = "spell",
-    };
+        private const int HorizontalPadding = 12;
+        private const int VerticalPadding = 7;
+        private const TextFormatFlags TextFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix |
+            TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
 
-    public static string Correct(string text) => Words.Replace(text, word =>
-    {
-        var written = word.Value;
-        if (!Typos.TryGetValue(written, out var correction))
-            return written;
-        if (written.All(char.IsUpper))
-            return correction.ToUpperInvariant();
-        if (written.Skip(1).Any(char.IsUpper))
-            return written;
-        return char.IsUpper(written[0]) ? char.ToUpperInvariant(correction[0]) + correction[1..] : correction;
-    });
-
-    public static string Describe(string original, string corrected)
-    {
-        var before = Tokens.Matches(original);
-        var after = Tokens.Matches(corrected);
-        var matches = new int[before.Count + 1, after.Count + 1];
-        for (var i = before.Count - 1; i >= 0; i--)
-            for (var j = after.Count - 1; j >= 0; j--)
-                matches[i, j] = before[i].Value == after[j].Value
-                    ? matches[i + 1, j + 1] + 1
-                    : Math.Max(matches[i + 1, j], matches[i, j + 1]);
-
-        var changes = new List<string>();
-        var removed = new List<string>();
-        var added = new List<string>();
-        var left = 0;
-        var right = 0;
-        while (left < before.Count || right < after.Count)
+        public Size Measure(int maxWidth)
         {
-            if (left < before.Count && right < after.Count && before[left].Value == after[right].Value)
-            {
-                AddChange();
-                left++;
-                right++;
-            }
-            else if (left < before.Count && (right == after.Count || matches[left + 1, right] >= matches[left, right + 1]))
-                removed.Add(before[left++].Value);
-            else
-                added.Add(after[right++].Value);
+            var natural = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFlags | TextFormatFlags.SingleLine);
+            var width = Math.Min(maxWidth, Math.Max(110, natural.Width + HorizontalPadding * 2 + 2));
+            var wrapWidth = Math.Max(1, width - HorizontalPadding * 2);
+            var wrapped = TextRenderer.MeasureText(Text, Font, new Size(wrapWidth, int.MaxValue), TextFlags);
+            return new Size(width, wrapped.Height + VerticalPadding * 2);
         }
-        AddChange();
-        if (changes.Count == 0)
-            return "Spacing updated";
 
-        var summary = string.Join("  ·  ", changes.Take(4));
-        return summary.Length > 140 ? summary[..140] + "…" : summary + (changes.Count > 4 ? "  …" : "");
-
-        void AddChange()
+        protected override void OnMouseEnter(EventArgs e)
         {
-            if (removed.Count == 0 && added.Count == 0)
-                return;
-            var oldWords = string.Join(' ', removed);
-            var newWords = string.Join(' ', added);
-            changes.Add(removed.Count == 0 ? $"+ {newWords}" :
-                added.Count == 0 ? $"− {oldWords}" : $"{oldWords} → {newWords}");
-            removed.Clear();
-            added.Clear();
+            base.OnMouseEnter(e);
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var hover = ClientRectangle.Contains(PointToClient(MousePosition));
+            e.Graphics.Clear(hover ? Color.FromArgb(226, 244, 237) : Color.FromArgb(249, 252, 250));
+            using var border = new Pen(Color.FromArgb(100, 132, 124));
+            e.Graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
+            var textBounds = Rectangle.Inflate(ClientRectangle, -HorizontalPadding, -VerticalPadding);
+            TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, Color.FromArgb(27, 52, 55), TextFlags);
         }
     }
 }
