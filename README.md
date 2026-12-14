@@ -5,11 +5,14 @@
 <h1 align="center">Safetyper</h1>
 
 <p align="center">
-  <strong>Real-time AI writing, spelling, and prompt assistant for Windows.</strong><br/>
-  Works across native Windows apps, browsers, and Electron editors—powered by your local LLM, Gemini, or Groq.
+  <strong>Type rough. Send sharp.</strong><br/>
+  A quiet, real-time AI writing assistant for Windows—works across WhatsApp, Gmail, social media, Slack, Chrome, Edge, Notepad, and Electron IDEs.
 </p>
 
 <p align="center">
+  <a href="https://safetyper.vercel.app">
+    <img src="https://img.shields.io/badge/website-safetyper.vercel.app-ffffff?style=flat-square&labelColor=08090A" alt="Website" />
+  </a>
   <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest">
     <img src="https://img.shields.io/github/v/release/PradeepSomannavar/safetyper?style=flat-square&color=111215&labelColor=08090A" alt="Latest Release" />
   </a>
@@ -17,28 +20,33 @@
   <img src="https://img.shields.io/badge/.NET-8.0-111215?style=flat-square&labelColor=08090A" alt=".NET 8" />
 </p>
 
+<p align="center">
+  <a href="https://safetyper.vercel.app"><strong>Visit Website</strong></a> ·
+  <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest"><strong>Download Installer (.exe)</strong></a> ·
+  <a href="windows/README.md"><strong>Windows App Docs</strong></a>
+</p>
+
 ---
 
 ## Highlights
 
-- **Monochrome Desktop Application** — Clean black-and-white WPF workspace with a built-in **Rewrite Scratchpad**, per-app rules, dictionary management, and in-app provider configuration. No hidden tray-only workflow; starts listening immediately when opened and exits cleanly when closed.
-- **Live Typing Assistance Across Apps** — Watches active editors via Windows UI Automation (Notepad, Chrome, Edge, Slack, WhatsApp, Gmail, and Electron/IDE inputs). Offers a single clear rewrite after a short pause while preserving your meaning, tone, URLs, emails, inline code, and protected terms.
-- **Instant Keyboard Controls**
-  - `Tab` — Accept the suggested rewrite
+- **Works Everywhere on Windows** — Watches active editors via Windows UI Automation across **WhatsApp**, **Social Media**, **Gmail**, **Slack**, **Chrome & Edge**, **Notepad**, and **Electron IDEs** (such as Antigravity IDE).
+- **Clean Monochrome Desktop App** — Native black-and-white WPF workspace with a built-in **Rewrite Scratchpad**, per-app Writing Modes, Personal Dictionary, and Settings. Starts listening on launch and exits cleanly when closed—no hidden system-tray maze.
+- **Keyboard-First Workflow**
+  - `Tab` — Accept the suggested rewrite in place
   - `Esc` — Dismiss the suggestion
-  - `Ctrl+Z` — Undo the rewrite in one step
+  - `Ctrl+Z` — Undo an accepted rewrite in one step
   - `Ctrl+Shift+F8` — Rewrite selected text (up to 1,200 characters)
-  - `Ctrl+Shift+F9` — Open the **Writing Commands** menu (*Polish message*, *Draft email*, *Improve AI prompt*, *Organize notes*)
-- **Local or Cloud AI Providers** — Switch seamlessly between **Automatic**, **Local** (vLLM, Ollama, LM Studio, or any OpenAI-compatible endpoint such as `http://localhost:3002/v1/chat/completions`), **Google Gemini**, and **Groq**. API keys saved in-app are encrypted for your Windows account via **Windows DPAPI** (environment variables remain supported as fallback).
-- **Per-App & Per-Site Writing Modes** — Set **Live**, **Shortcut only**, or **Off** per application or website, plus **Local only** for sensitive browser sites so their text never leaves your machine.
-- **Personal Dictionary** — Protect names, product terms, and acronyms verbatim while Safetyper polishes surrounding prose.
+  - `Ctrl+Shift+F9` — Open **Writing Commands** (*Polish message*, *Improve AI prompt*, *Draft email*, *Organize notes*)
+- **Local or Cloud AI Providers** — Switch between **Automatic**, **Local LLM** (vLLM, Qwen, Ollama, LM Studio, or any OpenAI-compatible server), **Google Gemini**, and **Groq** right inside **Settings**, with one-click **Test Connection**.
+- **Privacy & Literal Preservation** — Cloud API keys are encrypted per Windows user via **DPAPI**. Pin sensitive browser domains to **Local only** so text never leaves your laptop. URLs, emails, `@handles`, inline `` `code` ``, times, and Personal Dictionary terms are preserved verbatim.
 
 ## Download & Install (Windows)
 
-1. Download **`Safetyper-Setup-0.1.0-win-x64.exe`** from the [Latest Release](https://github.com/PradeepSomannavar/safetyper/releases/latest) (SHA-256 digest included).
-2. Run the installer (per-user install, bundles the .NET 8 runtime—no separate runtime install required).
+1. Download **`Safetyper-Setup-0.1.0-win-x64.exe`** from [safetyper.vercel.app](https://safetyper.vercel.app) or the [Latest GitHub Release](https://github.com/PradeepSomannavar/safetyper/releases/latest) (SHA-256 checksum included).
+2. Run the per-user installer (`.NET 8` runtime is bundled—no separate runtime required).
 3. Launch **Safetyper** from the Start Menu.
-4. Open **Settings** inside the app to configure your Local model endpoint or save your Gemini / Groq API key, then click **Test Connection**.
+4. Open **Settings** to configure your Local LLM endpoint or save your Gemini / Groq API key, then click **Test Connection**.
 
 > Settings are stored locally under `%LOCALAPPDATA%\Safetyper\` and preserved across upgrades.
 
@@ -54,11 +62,13 @@ dotnet run --project windows/Safetyper.Windows.csproj
 .\windows\installer\Build-Installer.ps1
 ```
 
-See [windows/README.md](windows/README.md) for detailed Windows desktop documentation.
+## Project Layout
+
+- `windows/` — Safetyper for Windows desktop application (WPF + Windows UI Automation + Inno Setup installer)
+- `docs/` — Single-page monochrome download site hosted on Vercel ([safetyper.vercel.app](https://safetyper.vercel.app), configured via `vercel.json`)
+- `src/` — Original browser extension (Chrome & Firefox, built with Bun/Vite)
 
 ## Browser Extension
-
-This repository also includes the original Safetyper browser extension (Chrome and Firefox) built with Bun/Vite:
 
 ```bash
 bun install
@@ -69,4 +79,4 @@ bun run build        # Production build
 
 ## Privacy
 
-When Safetyper checks or transforms text, the active draft is sent only to your configured provider (**Local**, **Gemini**, or **Groq**). Use **Local** or per-site **Local only** rules to keep drafts strictly on your own machine. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+When Safetyper checks or rewrites text, the active draft is sent only to your configured provider (**Local**, **Gemini**, or **Groq**). Use **Local** or per-site **Local only** rules to keep drafts strictly on your own machine. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
