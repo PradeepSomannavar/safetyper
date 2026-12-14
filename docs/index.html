@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Safetyper — Real-Time AI Writing Assistant for Windows</title>
+  <meta name="description" content="Real-time AI spelling, grammar, and prompt assistant for Windows. Works across native apps, browsers, and Electron editors—powered by Local LLMs, Gemini, or Groq." />
+  <meta property="og:title" content="Safetyper — Real-Time AI Writing Assistant for Windows" />
+  <meta property="og:description" content="Write sharper in every Windows app. Powered by Local LLMs, Gemini, or Groq." />
+  <meta property="og:image" content="assets/safetyper-logo.png" />
+  <link rel="icon" type="image/png" href="assets/safetyper-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #08090a;
+      --bg-surface-1: #0d0e11;
+      --bg-surface-2: #111216;
+      --bg-surface-3: #181a1f;
+      --bg-input: #090a0c;
+      --border-thin: #1e2026;
+      --border-strong: #2f323b;
+      --text-primary: #f7f8f8;
+      --text-secondary: #8a8f98;
+      --text-muted: #5c6068;
+      --white: #ffffff;
+      --white-hover: #e4e4e7;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      background:
+        radial-gradient(900px 420px at 50% -80px, rgba(255, 255, 255, 0.065), transparent 70%),
+        var(--bg-void);
+      min-height: 100vh;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ================= NAVBAR ================= */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(8, 9, 10, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-thin);
+    }
+
+    .nav-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .nav-links a {
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* ================= BUTTONS ================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 9px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--white);
+      color: #08090a;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      background: var(--white-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      border-color: var(--border-thin);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-surface-3);
+      border-color: var(--border-strong);
+    }
+
+    .btn-lg {
+      padding: 12px 22px;
+      font-size: 14.5px;
+      border-radius: 8px;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12.5px;
+    }
+
+    /* ================= HERO ================= */
+    .hero {
+      padding: 84px 0 64px;
+      text-align: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-thin);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+    }
+
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--white);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+    }
+
+    h1 {
+      font-size: clamp(38px, 6vw, 64px);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.06;
+      max-width: 780px;
+      margin: 0 auto 20px;
+      background: linear-gradient(180deg, #ffffff 35%, #9ca3af 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: clamp(15.5px, 2vw, 18px);
+      color: var(--text-secondary);
+      max-width: 610px;
+      margin: 0 auto 32px;
+      line-height: 1.6;
+    }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .sha-btn {
+      background: transparent;
+      border: 1px solid var(--border-thin);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .sha-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    /* ================= INTERACTIVE DEMO ================= */
+    .demo-shell {
+      margin: 48px auto 0;
+      max-width: 820px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-thin);
+      border-radius: var(--radius-lg);
+      text-align: left;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .demo-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--bg-surface-1);
+      border-bottom: 1px solid var(--border-thin);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .demo-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .demo-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .demo-tab:hover {
+      color: var(--text-primary);
+      background: var(--bg-surface-2);
+    }
+
+    .demo-tab.active {
+      background: var(--bg-surface-3);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .demo-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .demo-body {
+      padding: 22px;
+      background: var(--bg-input);
+    }
+
+    .demo-editor-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .demo-input {
+      font-size: 15px;
+      color: var(--text-primary);
+      line-height: 1.6;
+      min-height: 52px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #0d0e11;
+      border: 1px solid var(--border-thin);
+      transition: border-color 0.2s ease;
+    }
+
+    .demo-input.accepted {
+      border-color: #3f4350;
+    }
+
+    .suggestion-card {
+      margin-top: 14px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .suggestion-card.hidden {
+      opacity: 0.45;
+    }
+
+    .suggestion-text {
+      padding: 14px 16px;
+      font-size: 14.5px;
+      color: var(--white);
+      line-height: 1.55;
+      border-left: 2.5px solid var(--white);
+    }
+
+    .suggestion-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      background: var(--bg-surface-1);
+      border-top: 1px solid var(--border-thin);
+      font-size: 12px;
+      color: var(--text-secondary);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 2px 6px;
+      line-height: 1.2;
+    }
+
+    .demo-hint-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .demo-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ================= SECTIONS ================= */
+    section {
+      padding: 72px 0;
+      border-top: 1px solid var(--border-thin);
+    }
+
+    .section-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: clamp(24px, 3.4vw, 34px);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.18;
+      margin-bottom: 12px;
+    }
+
+    .section-desc {
+      color: var(--text-secondary);
+      font-size: 15px;
+      max-width: 580px;
+      margin-bottom: 36px;
+    }
+
+    /* ================= PREVIEW SHOWCASE ================= */
+    .preview-frame {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      background: var(--bg-surface-1);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+    }
+
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* ================= BENTO GRID ================= */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-thin);
+      border-radius: var(--radius-md);
+      padding: 22px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      background: #13151a;
+    }
+
+    .card-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-thin);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      color: var(--white);
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    /* ================= SHORTCUTS TABLE ================= */
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .shortcut-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 18px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-thin);
+      border-radius: var(--radius-md);
+    }
+
+    .shortcut-name {
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 2px;
+    }
+
+    .shortcut-desc {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    /* ================= PROVIDERS ================= */
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .provider-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-thin);
+      padding: 3px 8px;
+      border-radius: 5px;
+      margin-bottom: 12px;
+    }
+
+    /* ================= DOWNLOAD CTA ================= */
+    .download-box {
+      background: linear-gradient(180deg, #121318 0%, #0d0e11 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 40px 32px;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      color: var(--white);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    .steps strong {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    /* ================= FOOTER ================= */
+    footer {
+      border-top: 1px solid var(--border-thin);
+      padding: 32px 0 44px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 20px;
+    }
+
+    .footer-links a:hover {
+      color: var(--text-primary);
+    }
+
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 860px) {
+      .grid-3, .provider-grid, .download-box {
+        grid-template-columns: 1fr;
+      }
+      .shortcut-grid {
+        grid-template-columns: 1fr;
+      }
+      .nav-links {
+        display: none;
+      }
+      .hero {
+        padding-top: 56px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation -->
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="assets/safetyper-logo.png" alt="Safetyper logo" />
+        <span>Safetyper</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#preview">Workbench</a>
+        <a href="#features">Features</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#providers">Providers</a>
+        <a href="#download">Install</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-secondary btn-sm" href="https://github.com/PradeepSomannavar/safetyper" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-primary btn-sm js-download-link" href="https://github.com/PradeepSomannavar/safetyper/releases/download/v0.1.0/Safetyper-Setup-0.1.0-win-x64.exe">
+          Download
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero" style="border-top: none;">
+      <div class="container">
+        <div class="pill">
+          <span class="pill-dot"></span>
+          <span class="js-version-label">v0.1.0 · Windows 10 &amp; 11 (x64)</span>
+        </div>
+
+        <h1>Write sharper in every Windows app.</h1>
+
+        <p class="hero-sub">
+          Safetyper is a fast, monochrome desktop writing assistant that polishes spelling, grammar, emails, and AI prompts in real time—powered by your local LLM, Gemini, or Groq.
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg js-download-link" href="https://github.com/PradeepSomannavar/safetyper/releases/download/v0.1.0/Safetyper-Setup-0.1.0-win-x64.exe">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Download for Windows (.exe)
+          </a>
+          <a class="btn btn-secondary btn-lg" href="https://github.com/PradeepSomannavar/safetyper/releases/latest" target="_blank" rel="noopener">
+            Release Notes
+          </a>
+        </div>
+
+        <div class="hero-meta">
+          <span>Per-user installer · .NET 8 bundled · Free &amp; Open Source</span>
+          <button class="sha-btn" id="copyShaBtn" type="button" title="Copy SHA-256 checksum">
+            SHA-256: dcd17344…f53ec
+          </button>
+        </div>
+
+        <!-- Interactive Demo -->
+        <div class="demo-shell" aria-label="Interactive Safetyper preview">
+          <div class="demo-topbar">
+            <div class="demo-tabs" role="tablist">
+              <button class="demo-tab active" data-demo="chat" type="button">Quick Chat</button>
+              <button class="demo-tab" data-demo="prompt" type="button">Improve AI Prompt</button>
+              <button class="demo-tab" data-demo="email" type="button">Draft Email</button>
+            </div>
+            <span class="demo-badge" id="demoProvider">Gemini · 1.3s</span>
+          </div>
+          <div class="demo-body">
+            <div class="demo-editor-label" id="demoAppLabel">ACTIVE EDITOR · ANTIGRAVITY IDE</div>
+            <div class="demo-input" id="demoInput"></div>
+
+            <div class="suggestion-card" id="demoCard">
+              <div class="suggestion-text" id="demoSuggestion"></div>
+              <div class="suggestion-footer">
+                <div class="demo-hint-group">
+                  <span class="demo-hint"><span class="kbd">Tab</span> Apply</span>
+                  <span class="demo-hint"><span class="kbd">Esc</span> Dismiss</span>
+                  <span class="demo-hint"><span class="kbd">Ctrl+Z</span> Undo</span>
+                </div>
+                <button class="btn btn-primary btn-sm" id="demoApplyBtn" type="button">Press Tab to Apply</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Real App Preview -->
+    <section id="preview">
+      <div class="container">
+        <div class="section-eyebrow">Desktop Application</div>
+        <h2 class="section-title">A calm, monochrome workspace.</h2>
+        <p class="section-desc">
+          No hidden system-tray maze. Safetyper opens as a crisp black-and-white desktop app with a built-in Rewrite Scratchpad, per-app rules, personal dictionary, and encrypted provider settings.
+        </p>
+
+        <div class="preview-frame">
+          <img src="assets/app-preview.png" alt="Safetyper Windows desktop application interface" loading="lazy" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Bento -->
+    <section id="features">
+      <div class="container">
+        <div class="section-eyebrow">Capabilities</div>
+        <h2 class="section-title">Built for real daily writing across Windows.</h2>
+        <p class="section-desc">
+          Every detail is engineered to stay quiet when your draft already reads naturally, and step in cleanly when a fix actually helps.
+        </p>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="18" x2="12" y2="20"/></svg>
+            </div>
+            <h3>Works across Windows apps</h3>
+            <p>Supports native editors like Notepad, Chrome, Edge, Slack, WhatsApp, Gmail, and modern Electron / IDE chat inputs via Windows UI Automation.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            </div>
+            <h3>4 Instant Writing Commands</h3>
+            <p>Press <span class="kbd">Ctrl+Shift+F9</span> anywhere to Polish a message, Draft an email, Improve an AI prompt, or Organize scattered notes.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3>DPAPI-encrypted keys &amp; Local-only</h3>
+            <p>Cloud API keys are encrypted per-user with Windows DPAPI. Mark sensitive browser domains as <strong>Local only</strong> so drafts never leave your laptop.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>Preserves literal details</h3>
+            <p>Protects URLs, email addresses, <code>@handles</code>, inline backtick code, exit codes, times, and your Personal Dictionary terms verbatim.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+            </div>
+            <h3>Per-app &amp; per-site modes</h3>
+            <p>Choose <strong>Live</strong>, <strong>Shortcut only</strong>, or <strong>Off</strong> for any desktop app or browser site—the stricter rule always wins.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </div>
+            <h3>One-step undo</h3>
+            <p>Accept with <span class="kbd">Tab</span>, dismiss with <span class="kbd">Esc</span>, or press <span class="kbd">Ctrl+Z</span> immediately after accepting to restore your exact original text.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Shortcuts -->
+    <section id="shortcuts">
+      <div class="container">
+        <div class="section-eyebrow">Keyboard-First</div>
+        <h2 class="section-title">Stay in flow. Never reach for the mouse.</h2>
+        <p class="section-desc">
+          Safetyper runs quietly in the background while open or minimized, responding to crisp global shortcuts.
+        </p>
+
+        <div class="shortcut-grid">
+          <div class="shortcut-row">
+            <div>
+              <div class="shortcut-name">Accept suggestion</div>
+              <div class="shortcut-desc">Replace the edited line or selection in place</div>
+            </div>
+            <span class="kbd">Tab</span>
+          </div>
+
+          <div class="shortcut-row">
+            <div>
+              <div class="shortcut-name">Dismiss suggestion</div>
+              <div class="shortcut-desc">Hide the card and keep it quiet for that line</div>
+            </div>
+            <span class="kbd">Esc</span>
+          </div>
+
+          <div class="shortcut-row">
+            <div>
+              <div class="shortcut-name">Rewrite selection</div>
+              <div class="shortcut-desc">Polish any highlighted passage up to 1,200 chars</div>
+            </div>
+            <span class="kbd">Ctrl+Shift+F8</span>
+          </div>
+
+          <div class="shortcut-row">
+            <div>
+              <div class="shortcut-name">Open writing commands</div>
+              <div class="shortcut-desc">Polish, Draft email, Improve AI prompt, Organize notes</div>
+            </div>
+            <span class="kbd">Ctrl+Shift+F9</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Providers -->
+    <section id="providers">
+      <div class="container">
+        <div class="section-eyebrow">Bring Your Own Model</div>
+        <h2 class="section-title">Local privacy or instant cloud speed.</h2>
+        <p class="section-desc">
+          Configure endpoints and API keys directly inside Safetyper Settings and verify with one-click Test Connection.
+        </p>
+
+        <div class="provider-grid">
+          <div class="card">
+            <span class="provider-tag">100% ON-DEVICE</span>
+            <h3>Local LLM</h3>
+            <p>Connects to vLLM, Ollama, LM Studio, or any OpenAI-compatible server (defaults to <code>localhost:3002</code> / Qwen).</p>
+          </div>
+
+          <div class="card">
+            <span class="provider-tag">FAST CLOUD</span>
+            <h3>Google Gemini</h3>
+            <p>Uses <code>gemini-3.1-flash-lite</code> for low-latency rewrites, prompt refinement, and email drafting with DPAPI key encryption.</p>
+          </div>
+
+          <div class="card">
+            <span class="provider-tag">ULTRA-LOW LATENCY</span>
+            <h3>Groq</h3>
+            <p>Supports Groq's OpenAI-compatible endpoint for rapid rewrites and commands with automatic fallback handling.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Quick Install -->
+    <section id="download">
+      <div class="container">
+        <div class="download-box">
+          <div>
+            <div class="section-eyebrow">Get Started</div>
+            <h2 class="section-title" style="margin-bottom: 10px;">Download Safetyper for Windows</h2>
+            <p style="color: var(--text-secondary); font-size: 14.5px; margin-bottom: 24px;">
+              Self-contained x64 installer with the .NET 8 runtime bundled. Installs cleanly for your Windows user account and preserves settings across upgrades.
+            </p>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+              <a class="btn btn-primary btn-lg js-download-link" href="https://github.com/PradeepSomannavar/safetyper/releases/download/v0.1.0/Safetyper-Setup-0.1.0-win-x64.exe">
+                Download Safetyper Setup
+              </a>
+              <a class="btn btn-secondary btn-lg" href="https://github.com/PradeepSomannavar/safetyper/releases/download/v0.1.0/Safetyper-Setup-0.1.0-win-x64.exe.sha256">
+                SHA-256 File
+              </a>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li>
+              <span class="step-num">1</span>
+              <div><strong>Run the installer</strong> — Installs per-user with a Start Menu shortcut and optional start-at-sign-in.</div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div><strong>Pick your AI provider</strong> — Open <em>Settings</em> to point at your Local LLM or save a Gemini / Groq API key.</div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div><strong>Type naturally</strong> — Safetyper starts listening immediately. Use <span class="kbd">Tab</span> to accept or <span class="kbd">Ctrl+Shift+F9</span> for commands.</div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div style="display: inline-flex; align-items: center; gap: 10px;">
+        <img src="assets/safetyper-logo.png" alt="Safetyper" width="20" height="20" style="border-radius: 5px;" />
+        <span>Safetyper · Windows Desktop Application</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/PradeepSomannavar/safetyper" target="_blank" rel="noopener">Source Code</a>
+        <a href="https://github.com/PradeepSomannavar/safetyper/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/PradeepSomannavar/safetyper/blob/main/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy Policy</a>
+        <a href="https://github.com/PradeepSomannavar/safetyper/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const SHA256 = "dcd17344563e96ee3895bdb85c6609cfb7305dd36deb3c011deae6e789cf53ec";
+    const DEMOS = {
+      chat: {
+        app: "ACTIVE EDITOR · ANTIGRAVITY IDE",
+        provider: "Gemini · 1.3s",
+        original: "can u check why its taking this much time? i need to send the report to Priya by 3:30",
+        rewritten: "Can you check why it's taking this long? I need to send the report to Priya by 3:30."
+      },
+      prompt: {
+        app: "COMMAND · CTRL+SHIFT+F9 → IMPROVE AI PROMPT",
+        provider: "Gemini · 1.6s",
+        original: "write a python script to parse csv files and remove duplicate rows keep utf8 encoding",
+        rewritten: "Write a Python script that parses a CSV file, removes duplicate rows, and saves the result while maintaining UTF-8 encoding."
+      },
+      email: {
+        app: "COMMAND · CTRL+SHIFT+F9 → DRAFT EMAIL",
+        provider: "Local Qwen · 1.9s",
+        original: "client Priya, demo moved to Thursday 4:30 pm, ask if she needs zoom link again",
+        rewritten: "Hi Priya, the demo has been moved to Thursday at 4:30 pm. Please let me know if you need the Zoom link again."
+      }
+    };
+
+    let currentKey = "chat";
+    let applied = false;
+
+    const inputEl = document.getElementById("demoInput");
+    const appLabelEl = document.getElementById("demoAppLabel");
+    const providerEl = document.getElementById("demoProvider");
+    const suggestionEl = document.getElementById("demoSuggestion");
+    const cardEl = document.getElementById("demoCard");
+    const applyBtn = document.getElementById("demoApplyBtn");
+
+    function renderDemo(key) {
+      currentKey = key;
+      applied = false;
+      const d = DEMOS[key];
+      appLabelEl.textContent = d.app;
+      providerEl.textContent = d.provider;
+      inputEl.textContent = d.original;
+      inputEl.classList.remove("accepted");
+      suggestionEl.textContent = d.rewritten;
+      cardEl.classList.remove("hidden");
+      applyBtn.textContent = "Press Tab to Apply";
+      document.querySelectorAll(".demo-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.demo === key);
+      });
+    }
+
+    function toggleApply() {
+      const d = DEMOS[currentKey];
+      applied = !applied;
+      if (applied) {
+        inputEl.textContent = d.rewritten;
+        inputEl.classList.add("accepted");
+        cardEl.classList.add("hidden");
+        applyBtn.textContent = "Undo (Ctrl+Z)";
+      } else {
+        renderDemo(currentKey);
+      }
+    }
+
+    document.querySelectorAll(".demo-tab").forEach((btn) => {
+      btn.addEventListener("click", () => renderDemo(btn.dataset.demo));
+    });
+    applyBtn.addEventListener("click", toggleApply);
+
+    const shaBtn = document.getElementById("copyShaBtn");
+    shaBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(SHA256);
+        shaBtn.textContent = "SHA-256 copied";
+        setTimeout(() => { shaBtn.textContent = "SHA-256: dcd17344…f53ec"; }, 1800);
+      } catch {
+        shaBtn.textContent = SHA256.slice(0, 16) + "…";
+      }
+    });
+
+    // Keep download links fresh if a newer GitHub release is published later
+    fetch("https://api.github.com/repos/PradeepSomannavar/safetyper/releases/latest")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        if (!rel || !Array.isArray(rel.assets)) return;
+        const exe = rel.assets.find((a) => a.name && a.name.endsWith(".exe"));
+        if (exe && exe.browser_download_url) {
+          document.querySelectorAll(".js-download-link").forEach((a) => {
+            a.href = exe.browser_download_url;
+          });
+        }
+        if (rel.tag_name) {
+          document.querySelectorAll(".js-version-label").forEach((el) => {
+            el.textContent = `${rel.tag_name} · Windows 10 & 11 (x64)`;
+          });
+        }
+      })
+      .catch(() => {});
+
+    renderDemo("chat");
+  </script>
+</body>
+</html>
