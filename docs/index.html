@@ -170,81 +170,221 @@
       50% { transform: scaleY(1); }
     }
 
-    /* ================= CENTERPIECE EDITORIAL HERO ================= */
+    /* ================= CREATIVE ASYMMETRIC EDITORIAL HERO ================= */
     .hero-block {
-      text-align: center;
-      padding-top: 26px;
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 32px;
+      align-items: end;
+      padding: 28px 4px 6px;
     }
 
-    .hero-block h1 {
-      font-size: clamp(38px, 5.8vw, 64px);
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    .hero-kicker span.dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--white);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+    }
+
+    .hero-title {
+      font-size: clamp(40px, 5.6vw, 66px);
       font-weight: 600;
       letter-spacing: -0.045em;
-      line-height: 1.04;
-      margin-bottom: 16px;
-      background: linear-gradient(180deg, #ffffff 42%, #8c92a0 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      line-height: 1.03;
+      color: var(--white);
+      margin-bottom: 18px;
     }
 
-    .hero-block p {
-      font-size: 16.5px;
+    .morph-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .morph-draft {
+      position: relative;
+      color: var(--ink-3);
+      font-weight: 500;
+      text-decoration: line-through;
+      text-decoration-color: rgba(255, 255, 255, 0.28);
+      text-decoration-thickness: 2px;
+      transition: opacity 0.28s var(--spring), transform 0.28s var(--spring);
+    }
+
+    .morph-arrow {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--black);
+      background: var(--white);
+      padding: 4px 9px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+      vertical-align: middle;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 6px 20px rgba(255, 255, 255, 0.16);
+    }
+
+    .morph-sharp {
+      display: inline-block;
+      color: var(--white);
+      transition: opacity 0.28s var(--spring), transform 0.28s var(--spring), filter 0.28s ease;
+    }
+
+    .morph-out {
+      opacity: 0;
+      transform: translateY(-6px);
+      filter: blur(4px);
+    }
+
+    .hero-sub {
+      font-size: 15.5px;
       color: var(--ink-2);
-      max-width: 520px;
-      margin: 0 auto 28px;
+      max-width: 470px;
       line-height: 1.58;
     }
 
-    .dl-cluster {
-      display: inline-flex;
+    /* Sculptural Tactile Download Hardware Tile */
+    .dl-tile {
+      background: linear-gradient(160deg, #16181f 0%, #0c0d11 100%);
+      border: 1px solid var(--line-hi);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+      transition: border-color 0.25s ease, transform 0.25s var(--spring);
+    }
+
+    .dl-tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(240px circle at 85% 15%, rgba(255, 255, 255, 0.09), transparent 65%);
+      pointer-events: none;
+    }
+
+    .dl-tile:hover {
+      border-color: rgba(255, 255, 255, 0.32);
+      transform: translateY(-2px);
+    }
+
+    .dl-tile-head {
+      display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      justify-content: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dl-tile-id {
+      display: flex;
+      align-items: center;
       gap: 10px;
+    }
+
+    .dl-tile-id img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: block;
+    }
+
+    .dl-tile-id strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--white);
+      line-height: 1.2;
+    }
+
+    .dl-tile-id span {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .dl-tile-size {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-2);
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--line);
     }
 
     .dl-hero {
       height: 46px;
-      padding: 0 24px;
-      border-radius: 999px;
+      width: 100%;
+      padding: 0 18px;
+      border-radius: 12px;
       background: var(--white);
       color: var(--black);
       font-weight: 600;
-      font-size: 14.5px;
-      display: inline-flex;
+      font-size: 14px;
+      display: flex;
       align-items: center;
-      gap: 9px;
-      position: relative;
-      overflow: hidden;
-      transition: transform 0.2s var(--spring), box-shadow 0.25s ease, background 0.2s ease;
+      justify-content: space-between;
+      transition: transform 0.18s var(--spring), background 0.18s ease, box-shadow 0.2s ease;
     }
 
     .dl-hero:hover {
-      transform: translateY(-1px);
-      background: #eceef2;
-      box-shadow: 0 12px 36px rgba(255, 255, 255, 0.16);
+      background: #e8eaef;
+      box-shadow: 0 8px 28px rgba(255, 255, 255, 0.18);
+    }
+
+    .dl-hero:hover svg {
+      transform: translateY(2px);
+    }
+
+    .dl-hero svg {
+      transition: transform 0.2s var(--spring);
     }
 
     .dl-hero:active { transform: scale(0.98); }
 
-    .dl-meta-chip {
-      height: 46px;
-      padding: 0 16px;
-      border-radius: 999px;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      color: var(--ink-2);
-      font-family: var(--mono);
-      font-size: 12px;
-      display: inline-flex;
+    .dl-tile-foot {
+      display: flex;
       align-items: center;
-      gap: 10px;
-      cursor: pointer;
-      transition: border-color 0.2s ease, color 0.2s ease;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
     }
 
-    .dl-meta-chip:hover {
-      border-color: var(--line-hi);
+    .dl-tile-foot button {
+      background: none;
+      border: none;
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: inherit;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 5px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .dl-tile-foot button:hover {
+      background: rgba(255, 255, 255, 0.08);
       color: var(--white);
     }
 
@@ -630,8 +770,8 @@
     .foot-links a:hover { color: var(--white); }
 
     @media (max-width: 820px) {
-      .cmd-split, .prov-grid { grid-template-columns: 1fr; }
-      .hero-block { padding-top: 10px; }
+      .hero-block, .cmd-split, .prov-grid { grid-template-columns: 1fr; }
+      .hero-block { padding-top: 10px; gap: 22px; }
       .instrument { padding: 18px; border-radius: 18px; }
     }
   </style>
@@ -663,25 +803,52 @@
     <!-- Centerpiece: Editorial Headline + Unified Interactive Instrument -->
     <main>
       <section class="hero-block">
-        <h1>Write naturally.<br />Fix silently.</h1>
-        <p>
-          A quiet AI writing assistant for Windows. Polishes typos, drafts emails, and sharpens prompts in any app—powered by your Local LLM, Gemini, or Groq.
-        </p>
+        <div>
+          <div class="hero-kicker">
+            <span class="dot"></span>
+            <span>Windows 10 &amp; 11 · Silent Writing Assistant</span>
+          </div>
 
-        <div class="dl-cluster">
+          <h1 class="hero-title">
+            Type <span class="morph-draft" id="morphDraft">rough.</span><br />
+            <span class="morph-row">
+              <span class="morph-arrow">TAB →</span>
+              <span class="morph-sharp" id="morphSharp">Send sharp.</span>
+            </span>
+          </h1>
+
+          <p class="hero-sub">
+            Real-time AI rewriting across every Windows app—powered by your Local LLM, Google Gemini, or Groq.
+          </p>
+        </div>
+
+        <div class="dl-tile" id="dlTile">
+          <div class="dl-tile-head">
+            <div class="dl-tile-id">
+              <img src="assets/safetyper-logo.png" alt="Safetyper" />
+              <div>
+                <strong>Safetyper Setup</strong>
+                <span class="js-ver">v0.1.0 · x64</span>
+              </div>
+            </div>
+            <span class="dl-tile-size">.NET 8</span>
+          </div>
+
           <a class="dl-hero js-dl js-chime" href="https://github.com/PradeepSomannavar/safetyper/releases/download/v0.1.0/Safetyper-Setup-0.1.0-win-x64.exe">
+            <span>Download for Windows</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Download for Windows (.exe)
           </a>
-          <button class="dl-meta-chip" id="shaChip" type="button" title="Click to copy SHA-256 checksum">
-            <span>Win 10/11 x64 · .NET 8</span>
-            <span style="opacity: 0.45;">|</span>
-            <span id="shaLabel">Copy SHA-256</span>
-          </button>
+
+          <div class="dl-tile-foot">
+            <span>Per-user · Free &amp; Open</span>
+            <button id="shaChip" type="button" title="Copy SHA-256 checksum">
+              <span id="shaLabel">Copy SHA-256</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -1135,6 +1302,29 @@
         }
       })
       .catch(() => {});
+
+    // Kinetic Hero Word-Morph Loop (calm, subtle, demonstrates Safetyper in the headline itself)
+    const HERO_PAIRS = [
+      ["rough.", "Send sharp."],
+      ["messy.", "Land clean."],
+      ["fast.", "Sound clear."],
+      ["notes.", "Ship emails."]
+    ];
+    let pairIdx = 0;
+    const morphDraft = document.getElementById("morphDraft");
+    const morphSharp = document.getElementById("morphSharp");
+
+    setInterval(() => {
+      pairIdx = (pairIdx + 1) % HERO_PAIRS.length;
+      morphDraft.classList.add("morph-out");
+      morphSharp.classList.add("morph-out");
+      setTimeout(() => {
+        morphDraft.textContent = HERO_PAIRS[pairIdx][0];
+        morphSharp.textContent = HERO_PAIRS[pairIdx][1];
+        morphDraft.classList.remove("morph-out");
+        morphSharp.classList.remove("morph-out");
+      }, 280);
+    }, 3400);
 
     playScenario("chat", false);
   </script>
