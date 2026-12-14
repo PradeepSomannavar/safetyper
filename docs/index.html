@@ -1286,20 +1286,20 @@
     // ================= LIVE TYPEWRITER & APPLY =================
     const SCENARIOS = {
       whatsapp: {
-        original: "hey sorry got stuck in traffic near indiranagar, will reach in 15 mins pls order coffee for me 😅",
-        rewritten: "Hey, sorry—got stuck in traffic near Indiranagar. I'll be there in 15 mins, please order a coffee for me 😅"
+        original: "hey sry im running 15 min late stuck in traffic near metro, pls start the meeting without me ill join as soon as i reach 😅",
+        rewritten: "Hey, sorry—I'm running 15 mins late and stuck in traffic near the metro. Please start the meeting without me, and I'll join as soon as I arrive 😅"
       },
       social: {
-        original: "just shipped v0.1 of Safetyper for windows!! works right inside whatsapp, gmail and chrome without switching tabs, try it and tell me what u think",
-        rewritten: "Just shipped v0.1 of Safetyper for Windows! It works right inside WhatsApp, Gmail, and Chrome without switching tabs—give it a try and let me know what you think."
+        original: "been working on a small windows app that fixs typos and rewrites messy msgs right inside whatsapp, gmail and chrome without switching tabs, finally shipping v0.1 today!",
+        rewritten: "I've been building a lightweight Windows app that fixes typos and polishes messages right inside WhatsApp, Gmail, and Chrome—without switching tabs. Finally shipping v0.1 today!"
       },
       email: {
-        original: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, integration call Thursday 11:00 am IST, ask if her engineering team needs sandbox credentials or webhook docs before the call.",
-        rewritten: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our integration call on Thursday at 11:00 am IST. We sent over the staging keys on Monday—please let me know if your engineering team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
+        original: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, call Thursday 11:00 am IST, ask if her team needs sandbox credentials or webhook docs before the call.",
+        rewritten: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our call on Thursday at 11:00 am IST. We shared the staging keys on Monday—please let me know if your team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
       },
       prompt: {
-        original: "write a python script to parse large csv logs, dedupe by user_id, keep utf8 encoding, output summary json",
-        rewritten: "Write a Python script that parses large CSV log files, deduplicates rows by `user_id` while preserving UTF-8 encoding, and outputs a summary JSON report."
+        original: "help me write a clean landing page for my windows app, dark black white theme, keep it simple no bloat, add interactive demo and direct exe download button",
+        rewritten: "Design a minimal monochrome (black and white) single-page landing site for a Windows desktop app. Keep the layout uncluttered with zero filler sections, include an interactive live typing demo, and feature a prominent direct .exe download button."
       }
     };
 
@@ -1385,20 +1385,20 @@
     // ================= COMMANDS VIEW =================
     const CMDS = {
       polish: {
-        before: "hey we pushed the checkout fix to staging, pls test card retries and let me know if latency stays under 200ms",
-        after: "Hi team, we've deployed the checkout fix to staging. Please test card retries and confirm whether latency stays under 200ms."
+        before: "hey can u check why the payment page is timing out on mobile? customers are reporting errors since 2pm, pls share an update once u look into it",
+        after: "Hey, could you check why the payment page is timing out on mobile? Customers have been reporting errors since 2:00 pm—please share an update once you've looked into it."
       },
       prompt: {
-        before: "review my sql query for slow joins on orders_2026 table, keep postgres 16 syntax, suggest indexes only",
-        after: "Review the following PostgreSQL 16 query for slow joins on the `orders_2026` table. Suggest index improvements only, without rewriting the schema."
+        before: "explain how postgres indexes work in simple words, give 2 real examples of slow queries and how adding an index fixes them, dont make it too long",
+        after: "Explain how PostgreSQL indexes work in plain language. Include 2 practical examples of slow queries and show how adding an index speeds them up. Keep the explanation concise."
       },
       email: {
-        before: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, integration call Thursday 11:00 am IST, ask if her engineering team needs sandbox credentials or webhook docs before the call.",
-        after: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our integration call on Thursday at 11:00 am IST. We sent over the staging keys on Monday—please let me know if your engineering team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
+        before: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, call Thursday 11:00 am IST, ask if her team needs sandbox credentials or webhook docs before the call.",
+        after: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our call on Thursday at 11:00 am IST. We shared the staging keys on Monday—please let me know if your team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
       },
       notes: {
-        before: "q3 launch checklist: finalize stripe webhooks, run load test at 500 rps, confirm status page alerts with ops, publish changelog Friday",
-        after: "• Finalize Stripe webhook verification\n• Run load test at 500 RPS\n• Confirm status page alerts with Ops\n• Publish Q3 release changelog on Friday"
+        before: "call with design team: finalize dark mode icon by wednesday, test whatsapp and gmail shortcuts, fix installer upgrade check, share beta link with 5 testers on friday",
+        after: "• Finalize dark mode icon by Wednesday\n• Test WhatsApp and Gmail shortcuts\n• Verify installer upgrade check\n• Share beta download link with 5 testers on Friday"
       }
     };
 
