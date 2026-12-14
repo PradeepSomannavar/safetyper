@@ -6,6 +6,21 @@ namespace Safetyper.Windows;
 
 internal static class TextRangeEdit
 {
+    public static bool IsPlainEmail(AutomationElement field)
+    {
+        if (!field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) || pattern is not TextPattern editor)
+            return false;
+        var range = editor.DocumentRange;
+        var weight = range.GetAttributeValue(TextPattern.FontWeightAttribute);
+        var underline = range.GetAttributeValue(TextPattern.UnderlineStyleAttribute);
+        return !HasFormattingBoundary(field, range) &&
+            !range.GetChildren().Any(element => element.Current.ControlType == ControlType.Image ||
+                element.Current.ControlType == ControlType.Table || element.Current.ControlType == ControlType.Hyperlink) &&
+            (weight is not int points || points < 600) &&
+            range.GetAttributeValue(TextPattern.IsItalicAttribute) is not true &&
+            (underline is not TextDecorationLineStyle style || style == TextDecorationLineStyle.None);
+    }
+
     public static async Task<bool> WaitForModifiers()
     {
         for (var attempt = 0; attempt < 40; attempt++)
@@ -18,17 +33,104 @@ internal static class TextRangeEdit
     }
 
     public static bool Replace(AutomationElement element, string prefix, string original, string corrected,
-        Func<bool> isCurrent)
+        Func<bool> isCurrent, bool preserveFormatting = false)
     {
-        if (corrected.Any(char.IsControl) || !TryFind(element, prefix, original, out var editor, out var match) ||
-            !isCurrent())
+        if (original.Length == 0 || corrected.Any(char.IsControl) ||
+            !TryFind(element, prefix, original, out var editor, out var match) ||
+            (preserveFormatting && HasFormattingBoundary(element, match)) || !isCurrent())
             return false;
 
+        var prior = editor.GetSelection();
         match.Select();
         var selection = editor.GetSelection();
-        if (!isCurrent() || selection.Length != 1 || !selection[0].Compare(match))
+        if (!isCurrent())
             return false;
-        return TypeUnicode(corrected);
+        if (selection.Length != 1 ||
+            !(selection[0].Compare(match) || IsExactSelection(editor, selection[0], prefix, original)))
+        {
+            if (prior.Length == 1)
+                prior[0].Select();
+            return false;
+        }
+
+        var sent = corrected.Length != 0 ? TypeUnicode(corrected) : DeleteSelection();
+        if (!sent && prior.Length == 1 && isCurrent())
+            prior[0].Select();
+        return sent;
+    }
+
+    public static bool ReplaceAllViaClipboard(string replacement)
+    {
+        string? previousClipboard = null;
+        var hadText = false;
+        try
+        {
+            if (System.Windows.Forms.Clipboard.ContainsText())
+            {
+                previousClipboard = System.Windows.Forms.Clipboard.GetText();
+                hadText = true;
+            }
+            System.Windows.Forms.Clipboard.SetText(replacement);
+        }
+        catch
+        {
+            return false;
+        }
+
+        const ushort control = 0x11;
+        const ushort a = 0x41;
+        const ushort v = 0x56;
+        Input[] selectAll = [Input.VirtualKey(control, 0), Input.VirtualKey(a, 0),
+            Input.VirtualKey(a, 2), Input.VirtualKey(control, 2)];
+        Input[] paste = [Input.VirtualKey(control, 0), Input.VirtualKey(v, 0),
+            Input.VirtualKey(v, 2), Input.VirtualKey(control, 2)];
+
+        var ok = SendInput((uint)selectAll.Length, selectAll, Marshal.SizeOf<Input>()) != 0;
+        if (ok)
+        {
+            System.Threading.Thread.Sleep(25);
+            ok = SendInput((uint)paste.Length, paste, Marshal.SizeOf<Input>()) != 0;
+        }
+
+        if (hadText && previousClipboard is not null)
+        {
+            var restore = previousClipboard;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(250);
+                try
+                {
+                    var thread = new System.Threading.Thread(() =>
+                    {
+                        try { System.Windows.Forms.Clipboard.SetText(restore); } catch { }
+                    });
+                    thread.SetApartmentState(System.Threading.ApartmentState.STA);
+                    thread.Start();
+                    thread.Join(500);
+                }
+                catch { }
+            });
+        }
+        return ok;
+    }
+
+    private static bool IsExactSelection(TextPattern editor, TextPatternRange range, string prefix, string original) =>
+        Normalize(range.GetText(-1)) == Normalize(original) &&
+        PrefixAt(editor, range) == Normalize(prefix);
+
+    private static bool HasFormattingBoundary(AutomationElement field, TextPatternRange range)
+    {
+        var enclosing = range.GetEnclosingElement();
+        while (enclosing is not null && !enclosing.Equals(field))
+        {
+            if (enclosing.Current.ControlType == ControlType.Hyperlink)
+                return true;
+            enclosing = TreeWalker.ControlViewWalker.GetParent(enclosing);
+        }
+        return range.GetChildren().Any(element => element.Current.ControlType == ControlType.Hyperlink) ||
+            new[] { TextPattern.FontNameAttribute, TextPattern.FontSizeAttribute, TextPattern.FontWeightAttribute,
+                TextPattern.IsItalicAttribute, TextPattern.UnderlineStyleAttribute }.Any(attribute =>
+                    range.GetAttributeValue(attribute) == TextPattern.MixedAttributeValue);
     }
 
     public static void MoveCaretToEnd(AutomationElement element, string prefix, string corrected, Func<bool> isCurrent)
@@ -58,9 +160,7 @@ internal static class TextRangeEdit
             if (found is null)
                 return false;
 
-            var before = editor.DocumentRange;
-            before.MoveEndpointByRange(TextPatternRangeEndpoint.End, found, TextPatternRangeEndpoint.Start);
-            var actualPrefix = Normalize(before.GetText(-1));
+            var actualPrefix = PrefixAt(editor, found);
             if (actualPrefix == expectedPrefix)
             {
                 match = found;
@@ -74,6 +174,13 @@ internal static class TextRangeEdit
     }
 
     private static string Normalize(string value) => value.ReplaceLineEndings("\n");
+
+    private static string PrefixAt(TextPattern editor, TextPatternRange range)
+    {
+        var before = editor.DocumentRange;
+        before.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        return Normalize(before.GetText(-1));
+    }
 
     private static bool TypeUnicode(string text)
     {
@@ -94,6 +201,13 @@ internal static class TextRangeEdit
         Input[] keys = [Input.VirtualKey(control, 0), Input.VirtualKey(z, 0),
             Input.VirtualKey(z, 2), Input.VirtualKey(control, 2)];
         SendInput((uint)keys.Length, keys, Marshal.SizeOf<Input>());
+    }
+
+    private static bool DeleteSelection()
+    {
+        const ushort delete = 0x2e;
+        Input[] keys = [Input.VirtualKey(delete, 0), Input.VirtualKey(delete, 2)];
+        return SendInput((uint)keys.Length, keys, Marshal.SizeOf<Input>()) != 0;
     }
 
     [StructLayout(LayoutKind.Sequential)]

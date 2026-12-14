@@ -30,7 +30,15 @@ internal sealed class SuggestionKeys : IDisposable
     }
 
     public bool Registered => hook != IntPtr.Zero;
-    public void Arm(IntPtr editorWindow) => window = editorWindow;
+    private bool canAcceptWithTab;
+
+    public void Arm(IntPtr editorWindow, bool acceptWithTab = true)
+    {
+        // A command menu can arm Escape before the first rewrite card is shown.
+        _ = dispatcher.Handle;
+        window = editorWindow;
+        canAcceptWithTab = acceptWithTab;
+    }
     public void Disarm() => window = IntPtr.Zero;
     public void ArmUndo(IntPtr editorWindow) => undoWindow = editorWindow;
     public void DisarmUndo() => undoWindow = IntPtr.Zero;
@@ -68,7 +76,8 @@ internal sealed class SuggestionKeys : IDisposable
             dispatcher.BeginInvoke(observeUndo);
         }
         if (window != IntPtr.Zero && foreground == window &&
-            (key is (int)Keys.Tab or (int)Keys.Escape) && GetAsyncKeyState((int)Keys.ControlKey) >= 0 &&
+            (key == (int)Keys.Escape || (canAcceptWithTab && key == (int)Keys.Tab)) &&
+            GetAsyncKeyState((int)Keys.ControlKey) >= 0 &&
             !HasOtherModifiers())
         {
             swallowedKey = key;

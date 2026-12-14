@@ -1,174 +1,239 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using System.Windows.Automation;
 
 namespace Safetyper.Windows;
 
 internal static class Program
 {
+    private const string InstanceMutexName = "Local\\Safetyper.Windows";
+    private const string ActivateEventName = "Local\\Safetyper.Windows.Activate";
+
     [STAThread]
     private static void Main(string[] args)
     {
-        using var instance = new Mutex(true, "Local\\Safetyper.Windows", out var firstInstance);
-        if (!firstInstance)
+        if (args.Contains("--version"))
+        {
+            Console.WriteLine(typeof(Program).Assembly.GetName().Version?.ToString(3));
             return;
+        }
+
+        using var instance = new Mutex(true, InstanceMutexName, out var firstInstance);
+        using var activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+        if (!firstInstance)
+        {
+            activateEvent.Set();
+            return;
+        }
 
         ApplicationConfiguration.Initialize();
-        var groqKey = Environment.GetEnvironmentVariable("SAFETYPER_GROQ_API_KEY");
-        var geminiKey = Environment.GetEnvironmentVariable("SAFETYPER_GEMINI_API_KEY");
-        using var app = new CorrectionContext(args.Contains("--enable"), groqKey, geminiKey);
-        Application.Run(app);
+        var startEnabled = !args.Contains("--paused");
+        using var engine = new CorrectionContext(startEnabled);
+
+        var wpfApp = new System.Windows.Application
+        {
+            ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose,
+        };
+        var mainWindow = new MainWindow(engine);
+
+        using var shutdownSignal = new ManualResetEventSlim(false);
+        var activationThread = new Thread(() =>
+        {
+            var handles = new WaitHandle[] { activateEvent, shutdownSignal.WaitHandle };
+            while (WaitHandle.WaitAny(handles) == 0)
+            {
+                try
+                {
+                    mainWindow.Dispatcher.BeginInvoke(() => mainWindow.BringToFront());
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "Safetyper.SingleInstance",
+        };
+        activationThread.Start();
+
+        try
+        {
+            wpfApp.Run(mainWindow);
+        }
+        finally
+        {
+            shutdownSignal.Set();
+        }
     }
 }
 
-internal sealed class CorrectionContext : ApplicationContext
+internal sealed class CorrectionContext : IDisposable
 {
     private sealed record Field(AutomationElement Element, ValuePattern? Value, WritingTarget Target, string Text)
     {
         public IntPtr Window => Target.Window;
     }
 
-    private sealed record Suggestion(Field Field, int Offset, string Original, string Corrected, bool IsSelection = false)
+    private sealed record Suggestion(Field Field, int Offset, string Original, string Corrected,
+        bool IsSelection = false, bool IsCommand = false)
     {
         public string Replacement => Field.Text.Remove(Offset, Original.Length).Insert(Offset, Corrected);
+    }
+    private sealed record EmailOffer(Field Field, EmailAction Action, string EditedLine);
+    private sealed record CommandTarget(Field Field, SelectedText? Selection)
+    {
+        public string Text => Selection?.Text ?? Field.Text;
+        public int Offset => Selection?.Offset ?? 0;
     }
 
     private readonly RewriteClient client;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 120 };
-    private readonly NotifyIcon tray;
-    private readonly ToolStripMenuItem toggle;
     private readonly Hotkey hotkey;
     private readonly Hotkey selectionHotkey;
+    private readonly Hotkey commandHotkey;
+    private readonly CommandPalette palette;
     private readonly SuggestionCard card;
     private readonly SuggestionKeys keys;
     private readonly WritingModes modes;
+    private readonly ProviderSettings providerSettings;
     private readonly WritingTargetReader targetReader = new();
     private WritingTarget? lastTarget;
     private Field? previous;
     private Suggestion? suggestion;
+    private EmailOffer? emailOffer;
+    private CommandTarget? commandTarget;
+    private Suggestion? dismissed;
     private CancellationTokenSource? request;
     private long lastEdit;
     private EditedLine? pending;
     private bool applying;
+    private bool enabled;
+    private string providerStatus = "Ready";
     private long suppressUndoUntil;
     private Suggestion? recentlyApplied;
     private Suggestion? fallbackUndo;
 
-    public CorrectionContext(bool enable, string? groqKey, string? geminiKey)
+    public event Action? StateChanged;
+    public event Action<string>? NoticePosted;
+
+    public bool IsEnabled => enabled;
+    public string StatusText => enabled ? "Listening" : "Paused";
+    public string ProviderStatus => providerStatus;
+    public WritingTarget? LastTarget => lastTarget;
+    public WritingModes Modes => modes;
+    public ProviderSettings ProviderSettings => providerSettings;
+    public RewriteClient Client => client;
+    public bool SelectionHotkeyRegistered => selectionHotkey.Registered;
+    public bool CommandHotkeyRegistered => commandHotkey.Registered;
+    public bool ApplyHotkeyRegistered => hotkey.Registered;
+    public RewriteProvider ActiveProvider => lastTarget is { } target ? ProviderFor(target) : client.ResolveProvider(modes.Provider);
+
+    public CorrectionContext(bool startEnabled)
     {
-        client = new RewriteClient(groqKey, geminiKey);
+        var appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Safetyper");
+        var settingsPath = Environment.GetEnvironmentVariable("SAFETYPER_WRITING_MODES_PATH") ??
+            Path.Combine(appDir, "writing-modes.json");
+        var providerPath = Path.Combine(appDir, "provider-settings.json");
+
+        modes = new WritingModes(settingsPath);
+        providerSettings = new ProviderSettings(providerPath);
+        client = new RewriteClient(
+            providerSettings.EffectiveGroqKey,
+            providerSettings.EffectiveGeminiKey,
+            localUrl: providerSettings.LocalUrl,
+            localModel: providerSettings.LocalModel);
+
         hotkey = new Hotkey(Keys.G, Apply);
         selectionHotkey = new Hotkey(Keys.F8, RewriteSelection, withAlt: false);
-        var settingsPath = Environment.GetEnvironmentVariable("SAFETYPER_WRITING_MODES_PATH") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Safetyper", "writing-modes.json");
-        modes = new WritingModes(settingsPath);
-        card = new SuggestionCard(Apply);
-        keys = new SuggestionKeys(card, Apply, InvalidateSuggestion, UndoFallback, ObserveUndo);
-        toggle = new ToolStripMenuItem("Enable Safetyper", null, (_, _) => Toggle());
-        var menu = new ContextMenuStrip();
-        var writingMode = new ToolStripMenuItem("Writing modes");
-        menu.Opening += (_, _) => RefreshModeMenu(writingMode);
-        menu.Items.Add(toggle);
-        menu.Items.Add(new ToolStripMenuItem("Rewrite selected text") { Enabled = false,
-            ShortcutKeyDisplayString = selectionHotkey.Registered ? "Ctrl+Shift+F8" : "Shortcut unavailable" });
-        menu.Items.Add(writingMode);
-        menu.Items.Add("Exit", null, (_, _) => ExitThread());
-        tray = new NotifyIcon
-        {
-            Icon = System.Drawing.SystemIcons.Information,
-            Text = "Safetyper · Paused",
-            ContextMenuStrip = menu,
-            Visible = true,
-        };
+        commandHotkey = new Hotkey(Keys.F9, OpenCommandMenu, withAlt: false);
+        card = new SuggestionCard(ClickSuggestion);
+        palette = new CommandPalette(ChooseCommand);
+        keys = new SuggestionKeys(card, Apply, DismissSuggestion, UndoFallback, ObserveUndo);
+
         timer.Tick += Tick;
         timer.Start();
-        if (enable)
-            Toggle();
+        if (startEnabled)
+            SetEnabled(true);
     }
 
-    private void Toggle()
-    {
-        if (!hotkey.Registered && !keys.Registered)
-        {
-            Show("Keyboard shortcuts are unavailable. Click a suggestion to apply it.");
-        }
+    public void Toggle() => SetEnabled(!enabled);
 
-        toggle.Checked = !toggle.Checked;
-        toggle.Text = toggle.Checked ? "Pause Safetyper" : "Enable Safetyper";
-        tray.Text = toggle.Checked ? "Safetyper · Listening" : "Safetyper · Paused";
+    public void SetEnabled(bool value)
+    {
+        if (enabled == value)
+            return;
+
+        if (value && !hotkey.Registered && !keys.Registered)
+            Show("Keyboard shortcuts are unavailable. Click a suggestion to apply it.");
+
+        enabled = value;
         previous = null;
         recentlyApplied = null;
         ClearFallbackUndo();
         keys.TrackEditor(IntPtr.Zero);
         InvalidateSuggestion();
+        StateChanged?.Invoke();
     }
 
-    private void RefreshModeMenu(ToolStripMenuItem menu)
+    public void ApplyProviderSettings()
     {
-        while (menu.DropDownItems.Count != 0)
-        {
-            var item = menu.DropDownItems[0];
-            menu.DropDownItems.RemoveAt(0);
-            item.Dispose();
-        }
-        if (modes.Unavailable)
-        {
-            menu.DropDownItems.Add(new ToolStripMenuItem("Settings unavailable · writing paused") { Enabled = false });
-            return;
-        }
-        if (lastTarget is not { } target)
-        {
-            menu.DropDownItems.Add(new ToolStripMenuItem("Focus an app to set its mode") { Enabled = false });
-            return;
-        }
-
-        menu.DropDownItems.Add(ModeChoices("App · " + target.App, false, target.App));
-        if (target.Site is { } site)
-            menu.DropDownItems.Add(ModeChoices("Site · " + site, true, site));
-        else if (target.IsBrowser)
-            menu.DropDownItems.Add(new ToolStripMenuItem("Site address unavailable") { Enabled = false });
+        client.Configure(
+            providerSettings.EffectiveGroqKey,
+            providerSettings.EffectiveGeminiKey,
+            providerSettings.LocalUrl,
+            providerSettings.LocalModel);
+        providerStatus = "Ready";
+        StateChanged?.Invoke();
     }
 
-    private ToolStripMenuItem ModeChoices(string label, bool site, string key)
+    public Task<string?> RunScratchpadRewriteAsync(string text, CancellationToken token) =>
+        client.Rewrite(text, token, selection: true, dictionary: modes.Dictionary, provider: modes.Provider);
+
+    public Task<string?> RunScratchpadCommandAsync(WritingCommand command, string text, CancellationToken token) =>
+        client.RunCommand(command, text, modes.Provider, modes.Dictionary, token);
+
+    public Task<(bool Success, string Detail, long ElapsedMs)> TestProviderAsync(
+        RewriteProvider provider, CancellationToken token) =>
+        client.TestConnectionAsync(provider, token);
+
+    private RewriteProvider ProviderFor(WritingTarget target) =>
+        client.ResolveProvider(modes.RequiresLocal(target) ? RewriteProvider.Local : modes.Provider);
+
+    public void UpdateSettings(Action save)
     {
-        var menu = new ToolStripMenuItem(label);
-        var current = modes.GetRule(site, key);
-        foreach (var (name, mode) in new[]
+        try
         {
-            ("Live", WritingMode.Live), ("Shortcut only", WritingMode.ShortcutOnly), ("Off", WritingMode.Off),
-        })
-        {
-            menu.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) =>
-            {
-                try
-                {
-                    modes.SetRule(site, key, mode);
-                    previous = null;
-                    recentlyApplied = null;
-                    ClearFallbackUndo();
-                    InvalidateSuggestion();
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    System.Diagnostics.Debug.WriteLine(ex);
-                    Show("Safetyper couldn't save the writing mode.");
-                }
-            }) { Checked = current == mode });
+            save();
+            previous = null;
+            recentlyApplied = null;
+            ClearFallbackUndo();
+            InvalidateSuggestion();
+            StateChanged?.Invoke();
         }
-        return menu;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            Show("Safetyper couldn't save the setting.");
+        }
     }
 
     private async void Tick(object? sender, EventArgs args)
     {
-        if (tray.ContextMenuStrip?.Visible == true)
-            return;
         var target = ReadTarget();
         if (target is not null && target.Value.App is not "explorer" and not "shellexperiencehost")
+        {
+            var changed = lastTarget != target;
             lastTarget = target;
-        if (!toggle.Checked || applying)
+            if (changed)
+                StateChanged?.Invoke();
+        }
+        if (!enabled || applying)
             return;
 
         var field = ReadField(target);
@@ -184,6 +249,9 @@ internal sealed class CorrectionContext : ApplicationContext
         if (field is null || previous is null)
             return;
 
+        if (commandTarget is { } open && !IsCurrentCommand(open, field))
+            InvalidateSuggestion();
+
         if (suggestion is { IsSelection: true } selection && !MatchesSelection(selection, field))
             InvalidateSuggestion();
 
@@ -196,23 +264,29 @@ internal sealed class CorrectionContext : ApplicationContext
             previous = field;
             InvalidateSuggestion();
             lastEdit = Environment.TickCount64;
-            pending = reverted || lastEdit < suppressUndoUntil || modes.Effective(field.Target) != WritingMode.Live
-                ? null : edited;
+            if (edited is { } line && dismissed is { } ignored && SameField(ignored.Field, field))
+            {
+                if (SuggestionPacing.SameAfterDismissal(ignored.Original, line.Text))
+                    return;
+                dismissed = null;
+            }
+            pending = reverted || lastEdit < suppressUndoUntil || modes.Effective(field.Target) != WritingMode.Live ||
+                edited is not { } candidate || !SuggestionPacing.CanSuggest(candidate.Text, modes.Timing) ? null : edited;
             return;
         }
-        if (pending is not { } line || Environment.TickCount64 - lastEdit < 280)
+        if (pending is not { } pendingLine || Environment.TickCount64 - lastEdit < SuggestionPacing.Delay(modes.Timing))
             return;
 
-        await RequestRewrite(field, line.Offset, line.Text, isSelection: false);
+        await RequestRewrite(field, pendingLine.Offset, pendingLine.Text, isSelection: false);
     }
 
     private async void RewriteSelection()
     {
-        if (!toggle.Checked || applying || ReadField() is not { } field)
+        if (!enabled || applying)
             return;
-        if (field.Value is null)
+        if (ReadField() is not { } field)
         {
-            Show("This editor doesn't expose a writable value for selection rewrites.");
+            Show("Click inside a text box first, then press Ctrl+Shift+F8.");
             return;
         }
         if (SelectedText.Read(field.Element, field.Text) is not { } selected)
@@ -225,19 +299,137 @@ internal sealed class CorrectionContext : ApplicationContext
         await RequestRewrite(field, selected.Offset, selected.Text, isSelection: true);
     }
 
+    private void OpenCommandMenu()
+    {
+        if (palette.Visible)
+        {
+            InvalidateSuggestion();
+            return;
+        }
+        if (!enabled || applying)
+            return;
+        if (ReadField() is not { } field)
+        {
+            Show("Click inside a text box first, then press Ctrl+Shift+F9.");
+            return;
+        }
+        if (!SelectedText.TryReadForCommand(field.Element, field.Text, out var selected) ||
+            (selected?.Text ?? field.Text) is not { Length: > 0 and <= SelectedText.Limit } draft ||
+            string.IsNullOrWhiteSpace(draft))
+        {
+            Show("Use a supported field and select or type up to 1,200 characters.");
+            return;
+        }
+        var anchor = CaretAnchor.Get(field.Element, field.Window);
+        var target = new CommandTarget(field, selected);
+        if (anchor.IsEmpty || !IsCurrentCommand(target, ReadField()))
+            return;
+
+        InvalidateSuggestion();
+        previous = field;
+        commandTarget = target;
+        palette.OpenAt(anchor);
+        keys.Arm(field.Window, acceptWithTab: false);
+    }
+
+    private async void ChooseCommand(WritingCommand command)
+    {
+        var target = commandTarget;
+        InvalidateSuggestion();
+        if (target is null || !IsCurrentCommand(target, ReadField()))
+            return;
+
+        using var operation = new CancellationTokenSource();
+        request = operation;
+        try
+        {
+            var provider = ProviderFor(target.Field.Target);
+            var result = await client.RunCommand(command, target.Text, provider, modes.Dictionary, operation.Token);
+            if (operation.IsCancellationRequested || !IsCurrentCommand(target, ReadField()))
+                return;
+            if (result is null)
+            {
+                Show("No usable rewrite was suggested for this command.");
+                return;
+            }
+            var anchor = CaretAnchor.Get(target.Field.Element, target.Field.Window);
+            if (!anchor.IsEmpty && IsCurrentCommand(target, ReadField()))
+            {
+                if (!card.Render(anchor, result, requireFullText: true))
+                {
+                    Show("The result is too long to preview here. Select a shorter passage.");
+                    return;
+                }
+                suggestion = new Suggestion(target.Field, target.Offset, target.Text, result,
+                    IsSelection: target.Selection is not null, IsCommand: true);
+                keys.Arm(target.Field.Window);
+            }
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            Show("Safetyper couldn't complete the writing command.");
+        }
+        finally
+        {
+            if (ReferenceEquals(request, operation))
+                request = null;
+        }
+    }
+
+    private bool IsCurrentCommand(CommandTarget target, Field? field) =>
+        enabled && field is not null && SameSnapshot(target.Field, field) &&
+        SelectedText.TryReadForCommand(field.Element, field.Text, out var selection) && target.Selection == selection;
+
     private async Task RequestRewrite(Field field, int offset, string original, bool isSelection)
     {
         var mode = modes.Effective(field.Target);
         if (mode == WritingMode.Off || (!isSelection && mode != WritingMode.Live))
             return;
         InvalidateSuggestion();
+        var provider = ProviderFor(field.Target);
+        if (client.IsRateLimited(provider))
+        {
+            providerStatus = $"{provider} rate limited";
+            StateChanged?.Invoke();
+            if (isSelection)
+                Show($"{provider} is rate limited. Try again in a moment.");
+            return;
+        }
         using var operation = new CancellationTokenSource();
         request = operation;
         try
         {
-            var corrected = await client.Rewrite(original, operation.Token, isSelection);
+            var context = !isSelection && modes.UseNearbyContext
+                ? RewriteContext.Capture(field.Text, offset, original.Length) : default;
+            string? corrected;
+            if (!isSelection && CanOfferEmailAction(field))
+            {
+                var advice = await client.AssessEmail(field.Text, original, provider, modes.Dictionary, operation.Token);
+                if (advice.Action is { } action && !operation.IsCancellationRequested &&
+                    SameSnapshot(field, ReadField()))
+                {
+                    var offerAnchor = CaretAnchor.Get(field.Element, field.Window);
+                    if (!offerAnchor.IsEmpty && SameSnapshot(field, ReadField()))
+                    {
+                        emailOffer = new EmailOffer(field, action, original);
+                        card.Render(offerAnchor, action == EmailAction.Draft ? "Draft this email" : "Finish this email",
+                            clickOnly: true);
+                        keys.Arm(field.Window, acceptWithTab: false);
+                    }
+                    return;
+                }
+                corrected = advice.Rewrite;
+            }
+            else
+            {
+                corrected = await client.Rewrite(original, operation.Token, isSelection, context, modes.Dictionary, provider);
+            }
             if (operation.IsCancellationRequested)
                 return;
+            providerStatus = $"{provider} · Active";
+            StateChanged?.Invoke();
             if (corrected is null)
             {
                 if (isSelection && SameSnapshot(field, ReadField()))
@@ -245,7 +437,6 @@ internal sealed class CorrectionContext : ApplicationContext
                 return;
             }
 
-            tray.Text = "Safetyper · Listening";
             var proposed = new Suggestion(field, offset, original, corrected, isSelection);
             if (!IsCurrentSuggestion(proposed, ReadField()))
                 return;
@@ -266,11 +457,85 @@ internal sealed class CorrectionContext : ApplicationContext
         {
             if (!operation.IsCancellationRequested)
             {
-                tray.Text = "Safetyper · Rewrite provider unavailable";
+                var status = ex is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
+                    ? "rate limited" : ex is OperationCanceledException ? "timed out" : "unavailable";
+                providerStatus = $"{provider} {status}";
+                StateChanged?.Invoke();
                 if (isSelection)
                     Show("The rewrite provider couldn't complete this request.");
                 System.Diagnostics.Debug.WriteLine(ex);
             }
+        }
+        finally
+        {
+            if (ReferenceEquals(request, operation))
+                request = null;
+        }
+    }
+
+    private bool CanOfferEmailAction(Field field)
+    {
+        if (!modes.EmailActionsEnabled || field.Value is null || field.Target.Site != "mail.google.com")
+            return false;
+        try
+        {
+            return EmailActions.CanAssess(field.Target.Site, field.Element.Current.Name, field.Text) &&
+                TextRangeEdit.IsPlainEmail(field.Element);
+        }
+        catch (Exception ex) when (IsAutomationError(ex))
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            return false;
+        }
+    }
+
+    private async void ClickSuggestion()
+    {
+        if (emailOffer is not { } offer)
+        {
+            Apply();
+            return;
+        }
+        if (!SameSnapshot(offer.Field, ReadField()) || !CanOfferEmailAction(offer.Field))
+        {
+            InvalidateSuggestion();
+            return;
+        }
+
+        InvalidateSuggestion();
+        using var operation = new CancellationTokenSource();
+        request = operation;
+        try
+        {
+            var provider = ProviderFor(offer.Field.Target);
+            var generated = await client.GenerateEmail(offer.Field.Text, offer.Action, provider, modes.Dictionary,
+                operation.Token);
+            if (operation.IsCancellationRequested || !SameSnapshot(offer.Field, ReadField()))
+                return;
+            if (generated is null || !CanOfferEmailAction(offer.Field))
+            {
+                Show("Safetyper couldn't write a draft that preserved your details.");
+                return;
+            }
+            offer.Field.Value!.SetValue(generated);
+            var after = ReadField();
+            if (after is not null && SameField(offer.Field, after) &&
+                after.Text.ReplaceLineEndings("\n") == generated.ReplaceLineEndings("\n"))
+            {
+                previous = after;
+                fallbackUndo = new Suggestion(after, 0, after.Text, offer.Field.Text);
+                keys.ArmUndo(after.Window);
+                MoveCaret(after, 0, after.Text);
+                return;
+            }
+            Show("Safetyper couldn't confirm the email draft in Gmail.");
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or
+            InvalidDataException || IsAutomationError(ex))
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            Show("Safetyper couldn't complete the email draft.");
         }
         finally
         {
@@ -304,25 +569,27 @@ internal sealed class CorrectionContext : ApplicationContext
     {
         var field = candidate.Field;
         var expected = candidate.Replacement;
+        var rich = field.Target.UsesRichComposer;
+        var edit = rich ? RewriteEdit.Find(candidate.Original, candidate.Corrected) :
+            new RewriteEdit(0, candidate.Original, candidate.Corrected);
         try
         {
             if (!await TextRangeEdit.WaitForModifiers() || !IsCurrentSuggestion(candidate, ReadField()))
                 return false;
 
-            if (!candidate.IsSelection && TextRangeEdit.Replace(field.Element, field.Text[..candidate.Offset], candidate.Original,
-                candidate.Corrected, IsCurrent))
+            if ((!candidate.IsSelection || rich) && TextRangeEdit.Replace(field.Element,
+                field.Text[..(candidate.Offset + edit.Offset)], edit.Original, edit.Replacement, IsCurrent,
+                preserveFormatting: rich))
             {
-                for (var attempt = 0; attempt < 8; attempt++)
+                for (var attempt = 0; attempt < 12; attempt++)
                 {
-                    await Task.Delay(20);
+                    await Task.Delay(25);
                     var after = ReadField();
                     if (!SameField(field, after))
                         return false;
-                    if (after!.Text == expected)
+                    if (TextMatches(after!.Text, expected))
                         return true;
                 }
-                Show("Safetyper couldn't confirm the correction in this app.");
-                return false;
             }
         }
         catch (Exception ex) when (IsAutomationError(ex))
@@ -332,7 +599,7 @@ internal sealed class CorrectionContext : ApplicationContext
 
         if (!IsCurrent())
             return false;
-        if (field.Value is not null)
+        if (field.Value is not null && (!rich || CanReplacePlainField(field)))
         {
             try
             {
@@ -342,11 +609,12 @@ internal sealed class CorrectionContext : ApplicationContext
             {
                 System.Diagnostics.Debug.WriteLine(ex);
             }
+            await Task.Delay(30);
             var after = ReadField();
-            if (SameField(field, after) && after!.Text == expected)
+            if (after is not null && SameField(field, after) && TextMatches(after.Text, expected))
             {
                 MoveCaret(after, candidate.Offset, candidate.Corrected);
-                fallbackUndo = new Suggestion(after, candidate.Offset, candidate.Corrected, candidate.Original);
+                fallbackUndo = new Suggestion(after, 0, after.Text, field.Text);
                 keys.ArmUndo(field.Window);
                 return true;
             }
@@ -357,10 +625,38 @@ internal sealed class CorrectionContext : ApplicationContext
             }
         }
 
+        if (IsCurrent() && TextRangeEdit.ReplaceAllViaClipboard(expected))
+        {
+            for (var attempt = 0; attempt < 12; attempt++)
+            {
+                await Task.Delay(25);
+                var after = ReadField();
+                if (!SameField(field, after))
+                    return false;
+                if (TextMatches(after!.Text, expected))
+                    return true;
+            }
+        }
+
         Show("Safetyper couldn't confirm the correction in this app.");
         return false;
 
-        bool IsCurrent() => toggle.Checked && SameSnapshot(field, ReadField());
+        bool IsCurrent() => enabled && SameSnapshot(field, ReadField());
+        static bool TextMatches(string actual, string target) =>
+            actual.ReplaceLineEndings("\n").TrimEnd('\n') == target.ReplaceLineEndings("\n").TrimEnd('\n');
+    }
+
+    private static bool CanReplacePlainField(Field field)
+    {
+        try
+        {
+            return field.Value is not null && TextRangeEdit.IsPlainEmail(field.Element);
+        }
+        catch (Exception ex) when (IsAutomationError(ex))
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            return false;
+        }
     }
 
     private async void UndoFallback()
@@ -382,7 +678,8 @@ internal sealed class CorrectionContext : ApplicationContext
         {
             candidate.Field.Value!.SetValue(candidate.Replacement);
             var after = ReadField();
-            if (SameField(candidate.Field, after) && after!.Text == candidate.Replacement)
+            if (after is not null && SameField(candidate.Field, after) &&
+                after.Text.ReplaceLineEndings("\n") == candidate.Replacement.ReplaceLineEndings("\n"))
             {
                 previous = after;
                 MoveCaret(after, candidate.Offset, candidate.Corrected);
@@ -441,8 +738,12 @@ internal sealed class CorrectionContext : ApplicationContext
             var element = AutomationElement.FocusedElement;
             if (element is null || element.Current.ProcessId == Environment.ProcessId ||
                 element.Current.IsPassword || !element.Current.IsEnabled ||
-                (scope.IsBrowser && element.Current.AutomationId is "view_1012" or "addressEditBox") ||
-                (element.Current.ControlType != ControlType.Edit && element.Current.ControlType != ControlType.Document))
+                (scope.IsBrowser && element.Current.AutomationId is "view_1012" or "addressEditBox"))
+                return null;
+
+            var controlType = element.Current.ControlType;
+            var isCombo = controlType == ControlType.ComboBox;
+            if (controlType != ControlType.Edit && controlType != ControlType.Document && !isCombo)
                 return null;
 
             ValuePattern? value = null;
@@ -453,11 +754,17 @@ internal sealed class CorrectionContext : ApplicationContext
                 value = writable;
                 text = writable.Current.Value;
             }
-            else if (element.TryGetCurrentPattern(TextPattern.Pattern, out var textPattern) &&
+
+            if (element.TryGetCurrentPattern(TextPattern.Pattern, out var textPattern) &&
                 textPattern is TextPattern editor &&
-                editor.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is false)
+                editor.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not true)
             {
-                text = editor.DocumentRange.GetText(12_001);
+                if (string.IsNullOrEmpty(text))
+                    text = editor.DocumentRange.GetText(12_001);
+            }
+            else if (isCombo && value is null)
+            {
+                return null;
             }
 
             return text is not null && text.Length <= 12_000 && scope.Window == GetForegroundWindow()
@@ -481,8 +788,11 @@ internal sealed class CorrectionContext : ApplicationContext
         second is not null && first.Text == second.Text && SameField(first, second);
 
     private bool IsCurrentSuggestion(Suggestion candidate, Field? field) =>
-        toggle.Checked && field is not null && SameSnapshot(candidate.Field, field) &&
-        (candidate.IsSelection ? MatchesSelection(candidate, field) : modes.Effective(field.Target) == WritingMode.Live);
+        enabled && field is not null && SameSnapshot(candidate.Field, field) &&
+        (candidate.IsCommand
+            ? IsCurrentCommand(new CommandTarget(candidate.Field, candidate.IsSelection
+                ? new SelectedText(candidate.Offset, candidate.Original) : null), field)
+            : candidate.IsSelection ? MatchesSelection(candidate, field) : modes.Effective(field.Target) == WritingMode.Live);
 
     private static bool MatchesSelection(Suggestion candidate, Field field) =>
         SelectedText.Read(field.Element, field.Text) == new SelectedText(candidate.Offset, candidate.Original);
@@ -490,30 +800,38 @@ internal sealed class CorrectionContext : ApplicationContext
     private void InvalidateSuggestion()
     {
         suggestion = null;
+        emailOffer = null;
+        commandTarget = null;
         keys.Disarm();
         card.Hide();
+        palette.Hide();
         pending = null;
         request?.Cancel();
     }
 
-    private void Show(string message) => tray.ShowBalloonTip(6000, "Safetyper", message, ToolTipIcon.Info);
-
-    protected override void Dispose(bool disposing)
+    private void DismissSuggestion()
     {
-        if (disposing)
-        {
-            timer.Dispose();
-            keys.Dispose();
-            card.Dispose();
-            request?.Cancel();
-            client.Dispose();
-            tray.Visible = false;
-            tray.ContextMenuStrip?.Dispose();
-            tray.Dispose();
-            hotkey.Dispose();
-            selectionHotkey.Dispose();
-        }
-        base.Dispose(disposing);
+        if (suggestion is { IsSelection: false, IsCommand: false } current)
+            dismissed = current;
+        else if (emailOffer is { } offer)
+            dismissed = new Suggestion(offer.Field, 0, offer.EditedLine, offer.EditedLine);
+        InvalidateSuggestion();
+    }
+
+    private void Show(string message) => NoticePosted?.Invoke(message);
+
+    public void Dispose()
+    {
+        timer.Stop();
+        timer.Dispose();
+        keys.Dispose();
+        card.Dispose();
+        palette.Dispose();
+        request?.Cancel();
+        client.Dispose();
+        hotkey.Dispose();
+        selectionHotkey.Dispose();
+        commandHotkey.Dispose();
     }
 
     [DllImport("user32.dll")]

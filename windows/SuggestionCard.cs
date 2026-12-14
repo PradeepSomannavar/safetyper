@@ -20,6 +20,7 @@ internal sealed class SuggestionCard : Form
         AccessibleDescription = "Tab to apply. Escape to dismiss. Fallback: Ctrl+Alt+Shift+G.",
     };
     private Palette palette = Palette.Light;
+    private bool clickOnly;
 
     public SuggestionCard(Action apply)
     {
@@ -55,8 +56,11 @@ internal sealed class SuggestionCard : Form
         }
     }
 
-    public void Render(Rectangle anchor, string rewrite)
+    public bool Render(Rectangle anchor, string rewrite, bool clickOnly = false, bool requireFullText = false)
     {
+        this.clickOnly = clickOnly;
+        accept.AccessibleDescription = clickOnly ? "Click to generate the email. Escape dismisses."
+            : "Tab to apply. Escape to dismiss. Fallback: Ctrl+Alt+Shift+G.";
         palette = Palette.FromWindows();
         accept.Colors = palette;
         accept.Text = rewrite;
@@ -68,7 +72,10 @@ internal sealed class SuggestionCard : Form
         var maxWidth = Math.Min(Scale(488), screen.Width);
         var width = Math.Min(maxWidth, Math.Max(Scale(216), accept.PreferredWidth() + inset * 2));
         var bodyHeight = accept.MeasureHeight(Math.Max(1, width - inset * 2));
-        var height = Math.Min(screen.Height, bodyHeight + footer + inset);
+        var requiredHeight = bodyHeight + footer + inset;
+        if (requireFullText && requiredHeight > screen.Height)
+            return false;
+        var height = Math.Min(screen.Height, requiredHeight);
         var top = anchor.Bottom + gap + height <= screen.Bottom
             ? anchor.Bottom + gap : anchor.Top - gap - height;
         Bounds = new Rectangle(
@@ -79,6 +86,7 @@ internal sealed class SuggestionCard : Form
         Invalidate(true);
         if (!Visible)
             Show();
+        return true;
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -103,7 +111,7 @@ internal sealed class SuggestionCard : Form
         var dividerY = ClientSize.Height - Scale(FooterHeight);
         e.Graphics.DrawLine(border, Scale(12), dividerY, ClientSize.Width - Scale(12), dividerY);
         var x = Scale(12);
-        DrawHint(e.Graphics, ref x, dividerY, "Tab", "Apply");
+        DrawHint(e.Graphics, ref x, dividerY, clickOnly ? "Click" : "Tab", clickOnly ? "Write" : "Apply");
         x += Scale(10);
         DrawHint(e.Graphics, ref x, dividerY, "Esc", "Dismiss");
     }
@@ -163,9 +171,9 @@ internal sealed class SuggestionCard : Form
             Color.FromArgb(202, 212, 228), Color.FromArgb(21, 33, 53), Color.FromArgb(70, 85, 108),
             Color.FromArgb(233, 239, 249));
 
-        public static Palette Dark => new(Color.FromArgb(29, 35, 47), Color.FromArgb(40, 53, 75),
-            Color.FromArgb(64, 76, 97), Color.FromArgb(241, 245, 251), Color.FromArgb(181, 195, 216),
-            Color.FromArgb(45, 58, 79));
+        public static Palette Dark => new(Color.FromArgb(0x11, 0x12, 0x15), Color.FromArgb(0x18, 0x19, 0x1D),
+            Color.FromArgb(0x2A, 0x2D, 0x35), Color.FromArgb(0xF7, 0xF8, 0xF8), Color.FromArgb(0x8A, 0x8F, 0x98),
+            Color.FromArgb(0x09, 0x0A, 0x0C));
 
         public static Palette FromWindows()
         {
@@ -173,9 +181,7 @@ internal sealed class SuggestionCard : Form
                 return new Palette(SystemColors.Window, SystemColors.Window, SystemColors.WindowText,
                     SystemColors.WindowText, SystemColors.WindowText, SystemColors.Control);
 
-            var mode = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1);
-            return mode is 0 ? Dark : Light;
+            return Dark;
         }
     }
 

@@ -21,9 +21,13 @@ internal static partial class RewritePolicy
         "Review", "Summarize", "Translate", "Write",
     };
 
-    // Capture literal values, including signed quantities, decimal separators and alphanumeric IDs.
-    [GeneratedRegex(@"https?://[^\s<>]+|`[^`\r\n]+`|(?<![\w@])@[\w.-]+|[\w.+%-]+@[\w.-]+\.[\p{L}]{2,}|(?<!\w)[+−-]?\p{Sc}?\p{Nd}+(?:[.,:/]\p{Nd}+|[ \t]*[-–—−][ \t]*\p{Nd}+)*(?:[%‰])?(?:[ \t]*[aApP]\.?[mM]\.?)?(?!\w)|\w*\p{Nd}\w*")]
-    private static partial Regex Literals();
+    // Strict literals that must always survive intact: URLs, inline code, @handles, and emails.
+    [GeneratedRegex(@"https?://[^\s<>]+|`[^`\r\n]+`|(?<![\w@])@[\w.-]+|[\w.+%-]+@[\w.-]+\.[\p{L}]{2,}")]
+    private static partial Regex StrictLiterals();
+
+    // Multi-digit or formatted numbers (prices, times, exit codes, dates, versions) that shouldn't silently change value.
+    [GeneratedRegex(@"(?<!\w)[+−-]?\p{Sc}?\p{Nd}+(?:[.,:/]\p{Nd}+)+(?:\s*[aApP]\.?[mM]\.?)?(?!\w)|(?<!\w)\p{Sc}\p{Nd}+(?:[.,]\p{Nd}+)?(?!\w)|(?<!\w)\p{Nd}{2,}(?:[%‰])?(?!\w)")]
+    private static partial Regex SignificantNumbers();
 
     [GeneratedRegex(@"[\p{L}\p{M}\p{N}_]+(?:['’.-][\p{L}\p{M}\p{N}_]+)*")]
     private static partial Regex Words();
@@ -49,23 +53,24 @@ internal static partial class RewritePolicy
                 original.Contains('\r') ? "\r" : "\n";
             rewrite = original[..leading] + rewrite.ReplaceLineEndings(ending) + original[trailing..];
         }
-        if (rewrite.Length == 0 || rewrite.Length > original.Length + 80 ||
+        if (rewrite.Length == 0 || rewrite.Length > original.Length + (selection ? 240 : 120) ||
             rewrite.Any(character => char.IsControl(character) && !(selection && character is '\r' or '\n' or '\t')) ||
             (selection && original.ReplaceLineEndings("\n").Count(character => character == '\n') !=
                 rewrite.ReplaceLineEndings("\n").Count(character => character == '\n')) ||
-            !ProtectedLiterals(original).SequenceEqual(ProtectedLiterals(rewrite)))
+            !PreservesLiterals(original, rewrite))
             return null;
 
         foreach (var name in names.EnumerateArray())
         {
             if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } value)
-                return null;
+                continue;
 
             var pattern = Whole(value);
             const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
             var originals = Regex.Matches(original, pattern, options);
-            if (originals.Count == 0 || originals.Any(match => match.Value != originals[0].Value) ||
-                originals.Count != Regex.Count(rewrite, pattern, options))
+            if (originals.Count == 0 || originals.Any(match => match.Value != originals[0].Value))
+                continue;
+            if (originals.Count != Regex.Count(rewrite, pattern, options))
                 return null;
             rewrite = Regex.Replace(rewrite, pattern, _ => originals[0].Value, options);
         }
@@ -78,12 +83,22 @@ internal static partial class RewritePolicy
         {
             var word = words[index];
             if (word.Value.Length < 2 || !word.Value.Any(char.IsUpper) || word.Value.Any(char.IsNumber) ||
-                (index == 0 && (OpeningWords.Contains(word.Value) || IsOpeningTypo(word.Value, rewrite))))
+                IsSentenceStart(original, word.Index) ||
+                OpeningWords.Contains(word.Value) ||
+                (index == 0 && IsOpeningTypo(word.Value, rewrite)))
                 continue;
             if (!SameOccurrences(original, rewrite, word.Value))
                 return null;
         }
         return rewrite;
+    }
+
+    private static bool IsSentenceStart(string text, int index)
+    {
+        var i = index - 1;
+        while (i >= 0 && (text[i] == ' ' || text[i] == '\t' || text[i] == '"' || text[i] == '\'' || text[i] == '('))
+            i--;
+        return i < 0 || text[i] is '.' or '!' or '?' or '\n' or '\r' or ':';
     }
 
     private static string Comparable(string value) =>
@@ -105,8 +120,30 @@ internal static partial class RewritePolicy
             before[index + 1] == after[index] && before.AsSpan(index + 2).SequenceEqual(after.AsSpan(index + 2));
     }
 
-    private static IEnumerable<string> ProtectedLiterals(string line) =>
-        Literals().Matches(line).Select(match => match.Value.TrimEnd('.', ',', ';', '!', '?', ')'));
+    private static IEnumerable<string> ProtectedStrictLiterals(string line) =>
+        StrictLiterals().Matches(line).Select(match => match.Value.TrimEnd('.', ',', ';', '!', '?', ')'));
+
+    internal static bool PreservesLiterals(string original, string candidate)
+    {
+        var strictExpected = ProtectedStrictLiterals(original).ToArray();
+        var strictActual = ProtectedStrictLiterals(candidate).ToArray();
+        foreach (var token in strictExpected)
+        {
+            var exactCase = token.StartsWith("http", StringComparison.OrdinalIgnoreCase) || token.StartsWith('`');
+            var comparison = exactCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            if (!strictActual.Any(actual => string.Equals(actual, token, comparison)))
+                return false;
+        }
+
+        var normalizedCandidate = Spaces().Replace(candidate, " ");
+        foreach (Match number in SignificantNumbers().Matches(original))
+        {
+            var token = Spaces().Replace(number.Value.TrimEnd('.', ',', ';', '!', '?', ')'), " ");
+            if (!normalizedCandidate.Contains(token, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
+    }
 
     private static bool SameOccurrences(string original, string rewrite, string value)
     {

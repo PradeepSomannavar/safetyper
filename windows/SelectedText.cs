@@ -7,6 +7,32 @@ internal readonly record struct SelectedText(int Offset, string Text)
 {
     public const int Limit = 1200;
 
+    public static bool TryReadForCommand(AutomationElement element, string field, out SelectedText? selected)
+    {
+        selected = null;
+        try
+        {
+            if (!element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) ||
+                pattern is not TextPattern editor)
+                return true;
+
+            var ranges = editor.GetSelection();
+            if (ranges.Length == 0)
+                return true;
+            if (ranges.Length != 1)
+                return false;
+            if (ranges[0].GetText(1).Length == 0)
+                return true;
+
+            selected = Read(element, field);
+            return selected is not null;
+        }
+        catch (Exception ex) when (CorrectionContext.IsAutomationError(ex))
+        {
+            return true;
+        }
+    }
+
     public static SelectedText? Read(AutomationElement element, string field)
     {
         try
