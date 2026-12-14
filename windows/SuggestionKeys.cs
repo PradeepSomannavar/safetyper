@@ -12,16 +12,19 @@ internal sealed class SuggestionKeys : IDisposable
     private readonly Action accept;
     private readonly Action dismiss;
     private readonly Action undo;
+    private readonly Action observeUndo;
     private IntPtr window;
     private IntPtr undoWindow;
+    private IntPtr editorWindow;
     private int swallowedKey;
 
-    public SuggestionKeys(Control dispatcher, Action accept, Action dismiss, Action undo)
+    public SuggestionKeys(Control dispatcher, Action accept, Action dismiss, Action undo, Action observeUndo)
     {
         this.dispatcher = dispatcher;
         this.accept = accept;
         this.dismiss = dismiss;
         this.undo = undo;
+        this.observeUndo = observeUndo;
         callback = OnKey;
         hook = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0); // WH_KEYBOARD_LL
     }
@@ -31,10 +34,12 @@ internal sealed class SuggestionKeys : IDisposable
     public void Disarm() => window = IntPtr.Zero;
     public void ArmUndo(IntPtr editorWindow) => undoWindow = editorWindow;
     public void DisarmUndo() => undoWindow = IntPtr.Zero;
+    public void TrackEditor(IntPtr editor) => editorWindow = editor;
 
     private IntPtr OnKey(int code, IntPtr message, IntPtr data)
     {
-        if (code < 0 || (window == IntPtr.Zero && undoWindow == IntPtr.Zero && swallowedKey == 0))
+        if (code < 0 || (window == IntPtr.Zero && undoWindow == IntPtr.Zero &&
+            editorWindow == IntPtr.Zero && swallowedKey == 0))
             return CallNextHookEx(hook, code, message, data);
 
         var kind = message.ToInt32();
@@ -49,13 +54,18 @@ internal sealed class SuggestionKeys : IDisposable
             return CallNextHookEx(hook, code, message, data);
 
         var foreground = GetForegroundWindow();
-        if (undoWindow != IntPtr.Zero && foreground == undoWindow && key == (int)Keys.Z &&
-            GetAsyncKeyState((int)Keys.ControlKey) < 0 && !HasOtherModifiers())
+        if (key == (int)Keys.Z && foreground != IntPtr.Zero &&
+            (foreground == undoWindow || foreground == editorWindow) &&
+            GetAsyncKeyState((int)Keys.ControlKey) < 0 && !HasOtherModifiers() && dispatcher.IsHandleCreated)
         {
-            swallowedKey = key;
-            DisarmUndo();
-            dispatcher.BeginInvoke(undo);
-            return new IntPtr(1);
+            if (foreground == undoWindow)
+            {
+                swallowedKey = key;
+                DisarmUndo();
+                dispatcher.BeginInvoke(undo);
+                return new IntPtr(1);
+            }
+            dispatcher.BeginInvoke(observeUndo);
         }
         if (window != IntPtr.Zero && foreground == window &&
             (key is (int)Keys.Tab or (int)Keys.Escape) && GetAsyncKeyState((int)Keys.ControlKey) >= 0 &&

@@ -1,15 +1,25 @@
+using System.Drawing.Drawing2D;
+using Microsoft.Win32;
+
 namespace Safetyper.Windows;
 
 internal sealed class SuggestionCard : Form
 {
+    private const int Inset = 4;
+    private const int FooterHeight = 34;
+    private const TextFormatFlags HintFlags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding |
+        TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+
+    private readonly Font rewriteFont = new("Segoe UI", 11);
+    private readonly Font hintFont = new("Segoe UI", 9);
     private readonly RewriteButton accept = new()
     {
         FlatStyle = FlatStyle.Flat,
-        TextAlign = ContentAlignment.MiddleLeft,
         UseMnemonic = false,
         Cursor = Cursors.Hand,
-        AccessibleDescription = "Tab to accept. Escape to dismiss. Fallback: Ctrl+Alt+Shift+G.",
+        AccessibleDescription = "Tab to apply. Escape to dismiss. Fallback: Ctrl+Alt+Shift+G.",
     };
+    private Palette palette = Palette.Light;
 
     public SuggestionCard(Action apply)
     {
@@ -17,9 +27,8 @@ internal sealed class SuggestionCard : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
-        Font = new Font("Segoe UI", 10);
-        accept.Font = Font;
-        accept.Dock = DockStyle.Fill;
+        DoubleBuffered = true;
+        accept.Font = rewriteFont;
         accept.Click += (_, _) => apply();
         Controls.Add(accept);
     }
@@ -48,36 +57,147 @@ internal sealed class SuggestionCard : Form
 
     public void Render(Rectangle anchor, string rewrite)
     {
-        var screen = Screen.FromRectangle(anchor).WorkingArea;
-        const int gap = 5;
-        var maxWidth = Math.Min(440, screen.Width);
+        palette = Palette.FromWindows();
+        accept.Colors = palette;
         accept.Text = rewrite;
-        var size = accept.Measure(maxWidth);
-        var width = size.Width;
-        var height = Math.Min(screen.Height, size.Height);
+
+        var screen = Screen.FromRectangle(anchor).WorkingArea;
+        var inset = Scale(Inset);
+        var footer = Scale(FooterHeight);
+        var gap = Scale(6);
+        var maxWidth = Math.Min(Scale(488), screen.Width);
+        var width = Math.Min(maxWidth, Math.Max(Scale(216), accept.PreferredWidth() + inset * 2));
+        var bodyHeight = accept.MeasureHeight(Math.Max(1, width - inset * 2));
+        var height = Math.Min(screen.Height, bodyHeight + footer + inset);
         var top = anchor.Bottom + gap + height <= screen.Bottom
             ? anchor.Bottom + gap : anchor.Top - gap - height;
         Bounds = new Rectangle(
             Math.Clamp(anchor.Left, screen.Left, screen.Right - width),
             Math.Clamp(top, screen.Top, screen.Bottom - height), width, height);
+        accept.SetBounds(inset, inset, Math.Max(1, width - inset * 2), Math.Max(1, height - footer - inset));
+
+        Invalidate(true);
         if (!Visible)
             Show();
     }
 
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (ClientSize.Width < 2 || ClientSize.Height < 2)
+            return;
+        using var outline = Rounded(ClientRectangle, Scale(10));
+        var old = Region;
+        Region = new Region(outline);
+        old?.Dispose();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(palette.Surface);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var border = new Pen(palette.Border);
+        using var outline = Rounded(Rectangle.Inflate(ClientRectangle, -1, -1), Scale(9));
+        e.Graphics.DrawPath(border, outline);
+
+        var dividerY = ClientSize.Height - Scale(FooterHeight);
+        e.Graphics.DrawLine(border, Scale(12), dividerY, ClientSize.Width - Scale(12), dividerY);
+        var x = Scale(12);
+        DrawHint(e.Graphics, ref x, dividerY, "Tab", "Apply");
+        x += Scale(10);
+        DrawHint(e.Graphics, ref x, dividerY, "Esc", "Dismiss");
+    }
+
+    private void DrawHint(Graphics graphics, ref int x, int top, string key, string label)
+    {
+        var keyHeight = Scale(19);
+        var keyWidth = TextRenderer.MeasureText(graphics, key, hintFont, Size.Empty, HintFlags).Width + Scale(10);
+        var keyBounds = new Rectangle(x, top + (Scale(FooterHeight) - keyHeight) / 2, keyWidth, keyHeight);
+        if (keyBounds.Right > ClientSize.Width)
+            return;
+        using var keyShape = Rounded(keyBounds, Scale(4));
+        using var keyBrush = new SolidBrush(palette.Key);
+        graphics.FillPath(keyBrush, keyShape);
+        TextRenderer.DrawText(graphics, key, hintFont, keyBounds, palette.Hint,
+            HintFlags | TextFormatFlags.HorizontalCenter);
+        x = keyBounds.Right + Scale(5);
+
+        var labelWidth = TextRenderer.MeasureText(graphics, label, hintFont, Size.Empty, HintFlags).Width;
+        var labelBounds = new Rectangle(x, keyBounds.Top, labelWidth, keyBounds.Height);
+        TextRenderer.DrawText(graphics, label, hintFont, labelBounds, palette.Hint, HintFlags);
+        x = labelBounds.Right;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            rewriteFont.Dispose();
+            hintFont.Dispose();
+        }
+    }
+
+    private int Scale(int value) => value * DeviceDpi / 96;
+
+    private static GraphicsPath Rounded(Rectangle bounds, int radius)
+    {
+        var path = new GraphicsPath();
+        var diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        if (diameter < 2)
+        {
+            path.AddRectangle(bounds);
+            return path;
+        }
+        path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+        path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private readonly record struct Palette(Color Surface, Color Hover, Color Border, Color Text, Color Hint, Color Key)
+    {
+        public static Palette Light => new(Color.White, Color.FromArgb(237, 243, 255),
+            Color.FromArgb(202, 212, 228), Color.FromArgb(21, 33, 53), Color.FromArgb(70, 85, 108),
+            Color.FromArgb(233, 239, 249));
+
+        public static Palette Dark => new(Color.FromArgb(29, 35, 47), Color.FromArgb(40, 53, 75),
+            Color.FromArgb(64, 76, 97), Color.FromArgb(241, 245, 251), Color.FromArgb(181, 195, 216),
+            Color.FromArgb(45, 58, 79));
+
+        public static Palette FromWindows()
+        {
+            if (SystemInformation.HighContrast)
+                return new Palette(SystemColors.Window, SystemColors.Window, SystemColors.WindowText,
+                    SystemColors.WindowText, SystemColors.WindowText, SystemColors.Control);
+
+            var mode = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1);
+            return mode is 0 ? Dark : Light;
+        }
+    }
+
     private sealed class RewriteButton : Button
     {
-        private const int HorizontalPadding = 12;
-        private const int VerticalPadding = 7;
         private const TextFormatFlags TextFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix |
             TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
+        private int HorizontalPadding => 11 * DeviceDpi / 96;
+        private int VerticalPadding => 9 * DeviceDpi / 96;
+        public Palette Colors { get; set; } = Palette.Light;
 
-        public Size Measure(int maxWidth)
+        public int PreferredWidth()
         {
             var natural = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFlags | TextFormatFlags.SingleLine);
-            var width = Math.Min(maxWidth, Math.Max(110, natural.Width + HorizontalPadding * 2 + 2));
+            return natural.Width + HorizontalPadding * 2 + 2;
+        }
+
+        public int MeasureHeight(int width)
+        {
             var wrapWidth = Math.Max(1, width - HorizontalPadding * 2);
             var wrapped = TextRenderer.MeasureText(Text, Font, new Size(wrapWidth, int.MaxValue), TextFlags);
-            return new Size(width, wrapped.Height + VerticalPadding * 2);
+            return wrapped.Height + VerticalPadding * 2;
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -94,12 +214,16 @@ internal sealed class SuggestionCard : Form
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var hover = ClientRectangle.Contains(PointToClient(MousePosition));
-            e.Graphics.Clear(hover ? Color.FromArgb(226, 244, 237) : Color.FromArgb(249, 252, 250));
-            using var border = new Pen(Color.FromArgb(100, 132, 124));
-            e.Graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
+            e.Graphics.Clear(Colors.Surface);
+            if (ClientRectangle.Contains(PointToClient(MousePosition)))
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var hover = Rounded(ClientRectangle, 6 * DeviceDpi / 96);
+                using var brush = new SolidBrush(Colors.Hover);
+                e.Graphics.FillPath(brush, hover);
+            }
             var textBounds = Rectangle.Inflate(ClientRectangle, -HorizontalPadding, -VerticalPadding);
-            TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, Color.FromArgb(27, 52, 55), TextFlags);
+            TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, Colors.Text, TextFlags);
         }
     }
 }
