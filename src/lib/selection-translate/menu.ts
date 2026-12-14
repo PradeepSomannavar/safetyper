@@ -16,7 +16,7 @@ export const OPEN_TRANSLATE_TAB_ACTION = 'safetyper:open-translate-tab';
 export const OPEN_SETTINGS_ACTION = 'safetyper:open-settings';
 
 /** Chrome treats a single & as an access key, so a literal ampersand is doubled. */
-export function escapeMenuMnemonic(title: string): string {
+function escapeMenuMnemonic(title: string): string {
   return title.replaceAll('&', '&&');
 }
 

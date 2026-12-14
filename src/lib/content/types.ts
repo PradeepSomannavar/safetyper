@@ -123,14 +123,6 @@ export interface DiffOperation {
 }
 
 /**
- * Word group for diff display
- */
-export interface WordGroup {
-  original: string[];
-  corrected: string[];
-}
-
-/**
  * Position coordinates
  */
 export interface Position {
@@ -193,14 +185,4 @@ export interface CacheEntry {
   correctedText: string;
   suggestionsJson?: string;
   timestamp: number;
-}
-
-/**
- * API cache
- */
-export interface ApiCache {
-  get(key: string): CacheEntry | undefined;
-  set(key: string, value: string, suggestionsJson?: string): void;
-  clear(): void;
-  size(): number;
 }

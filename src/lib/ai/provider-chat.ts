@@ -32,7 +32,7 @@ export interface ProviderChatInput {
   fetchImpl?: typeof fetch;
 }
 
-export function readAssistantContent(payload: unknown): string {
+function readAssistantContent(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return '';
   const record = payload as Record<string, unknown>;
   const message = record.message;
@@ -46,7 +46,7 @@ export function readAssistantContent(payload: unknown): string {
   return typeof content === 'string' ? content : '';
 }
 
-export function readProviderError(payload: unknown): string {
+function readProviderError(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return '';
   const record = payload as Record<string, unknown>;
   if (typeof record.error === 'string') return record.error;

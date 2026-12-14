@@ -9,7 +9,6 @@ import type {
   CheckGrammarResponse,
   OpenRouterRequestPayload,
   CacheEntry,
-  ApiCache,
 } from './types';
 import {
   CACHE_CONFIG,
@@ -46,7 +45,7 @@ import {
 /**
  * Simple cache implementation for API responses
  */
-class SimpleCache implements ApiCache {
+class SimpleCache {
   private cache: Map<string, CacheEntry> = new Map();
 
   get(key: string): CacheEntry | undefined {
@@ -77,14 +76,6 @@ class SimpleCache implements ApiCache {
       suggestionsJson,
       timestamp: Date.now(),
     });
-  }
-
-  clear(): void {
-    this.cache.clear();
-  }
-
-  size(): number {
-    return this.cache.size;
   }
 }
 
@@ -317,18 +308,4 @@ function readCachedSuggestions(text: string, entry: CacheEntry): Suggestion[] {
     // Fall through and rebuild cards from the cached corrected text.
   }
   return suggestionsFromDiff(text, entry.correctedText);
-}
-
-/**
- * Clear the API cache
- */
-export function clearCache(): void {
-  cache.clear();
-}
-
-/**
- * Get cache size
- */
-export function getCacheSize(): number {
-  return cache.size();
 }

@@ -43,7 +43,7 @@ export function ollamaChatUrl(endpoint: string): string {
   return `${base}/api/chat`;
 }
 
-export function ollamaPredictTokens(kind: 'check' | 'translate', requested?: number): number {
+function ollamaPredictTokens(kind: 'check' | 'translate', requested?: number): number {
   const cap = kind === 'translate' ? OLLAMA_TRANSLATE_MAX_TOKENS : OLLAMA_CHECK_MAX_TOKENS;
   if (typeof requested !== 'number' || !Number.isFinite(requested)) return cap;
   return Math.min(cap, Math.max(1, Math.floor(requested)));

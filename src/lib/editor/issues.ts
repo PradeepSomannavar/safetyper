@@ -86,7 +86,7 @@ export function chunkText(chunk: TextChunk): string {
  * Pull the JSON object out of a model reply. Fences and a short preamble are tolerated.
  * Anything that is not one JSON object throws, so the caller can retry once.
  */
-export function extractJson(raw: string): string {
+function extractJson(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const body = (fenced ? fenced[1] : trimmed).trim();

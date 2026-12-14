@@ -3,8 +3,7 @@
  * Uses a word-level diff algorithm for better performance
  */
 
-import type { DiffOperation, WordGroup } from './types';
-import { escapeHtml } from './dom-utils';
+import type { DiffOperation } from './types';
 
 /**
  * Tokenize text into words and whitespace
@@ -75,81 +74,4 @@ export function diffTexts(oldText: string, newText: string): DiffOperation[] {
   }
 
   return operations;
-}
-
-/**
- * Group diff operations for display
- */
-function groupOperations(operations: DiffOperation[]): WordGroup[] {
-  const wordGroups: WordGroup[] = [];
-  let currentOriginal: string[] = [];
-  let currentCorrected: string[] = [];
-
-  for (const op of operations) {
-    const isWhitespace = /\s+/.test(op.text);
-
-    if (op.type === 'equal') {
-      // Save any pending changes
-      if (currentOriginal.length > 0 || currentCorrected.length > 0) {
-        wordGroups.push({
-          original: [...currentOriginal],
-          corrected: [...currentCorrected],
-        });
-        currentOriginal = [];
-        currentCorrected = [];
-      }
-
-      // Add unchanged token
-      wordGroups.push({
-        original: [op.text],
-        corrected: [op.text],
-      });
-    } else if (op.type === 'delete') {
-      currentOriginal.push(op.text);
-    } else if (op.type === 'insert') {
-      currentCorrected.push(op.text);
-    }
-  }
-
-  // Handle remaining changes
-  if (currentOriginal.length > 0 || currentCorrected.length > 0) {
-    wordGroups.push({
-      original: [...currentOriginal],
-      corrected: [...currentCorrected],
-    });
-  }
-
-  return wordGroups;
-}
-
-/**
- * Generate HTML with highlighted differences
- */
-export function generateDiffHtml(oldText: string, newText: string): string {
-  const operations = diffTexts(oldText, newText);
-  const wordGroups = groupOperations(operations);
-
-  let html = '<div class="diff-words-container">';
-
-  for (const group of wordGroups) {
-    const originalText = group.original.join('');
-    const correctedText = group.corrected.join('');
-
-    // Check if this group contains only whitespace
-    const isWhitespaceGroup = /^\s+$/.test(originalText) && originalText === correctedText;
-
-    if (isWhitespaceGroup) {
-      // Handle whitespace - preserve it naturally
-      html += escapeHtml(originalText);
-    } else if (originalText === correctedText) {
-      // No change - display normally
-      html += `<span class="grammar-unchanged">${escapeHtml(originalText)}</span>`;
-    } else {
-      // Change detected - display with original and corrected versions
-      html += `<span class="word-diff-group"><span class="original-word">${escapeHtml(originalText)}</span><span class="corrected-word">${escapeHtml(correctedText)}</span></span>`;
-    }
-  }
-
-  html += '</div>';
-  return html;
 }

@@ -281,7 +281,7 @@ export function mapIssuesAcrossEdit(
  * Keep an issue only when its quote still sits at the mapped offsets.
  * A quote that no longer matches is stale and is dropped instead of sliding onto another copy.
  */
-export function normalizeIssues(text: string, issues: readonly Suggestion[]): Suggestion[] {
+function normalizeIssues(text: string, issues: readonly Suggestion[]): Suggestion[] {
   const sorted = [...issues].sort((a, b) => a.start - b.start || a.end - b.end);
   const used: Array<[number, number]> = [];
   const result: Suggestion[] = [];

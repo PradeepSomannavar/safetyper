@@ -17,7 +17,7 @@ export interface Dismissable {
 const byField = new WeakMap<object, Dismissal[]>();
 const pageDismissals: Dismissal[] = [];
 
-export function dismissalId(quote: string, replacement: string): string {
+function dismissalId(quote: string, replacement: string): string {
   return `${quote}\u0000${replacement}`;
 }
 
@@ -36,12 +36,8 @@ export function dismissalsFor(field: object | null): readonly Dismissal[] {
   return byField.get(field) ?? [];
 }
 
-export function clearDismissalsForTests(): void {
-  pageDismissals.splice(0, pageDismissals.length);
-}
-
 /** A dismissal applies only while that exact flagged text is still in the field. */
-export function activeDismissals(text: string, dismissals: readonly Dismissal[]): Dismissal[] {
+function activeDismissals(text: string, dismissals: readonly Dismissal[]): Dismissal[] {
   return dismissals.filter((item) => item.quote.length > 0 && text.includes(item.quote));
 }
 

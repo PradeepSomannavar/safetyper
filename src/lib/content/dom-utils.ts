@@ -256,15 +256,6 @@ export function setTextContent(element: HTMLElement, text: string): void {
 }
 
 /**
- * Escape HTML to prevent XSS
- */
-export function escapeHtml(text: string): string {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
-
-/**
  * Check if a Selection is inside an editable element
  */
 export function isSelectionInEditableArea(selection: Selection): boolean {

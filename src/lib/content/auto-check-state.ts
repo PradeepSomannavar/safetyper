@@ -25,10 +25,6 @@ export function setAutoCheckSnapshot(next: AutoCheckSnapshot): void {
   snapshot = next;
 }
 
-export function clearAutoCheckSnapshot(): void {
-  snapshot = emptySnapshot();
-}
-
 export function setAutoCheckCancel(cancel: () => void): void {
   cancelImpl = cancel;
 }
