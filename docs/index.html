@@ -755,6 +755,43 @@
       color: var(--white);
     }
 
+    /* ================= WORKS EVERYWHERE STRIP ================= */
+    .everywhere-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 22px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .everywhere-label {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      margin-right: 4px;
+    }
+
+    .app-tag {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--line);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
+      transition: border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .app-tag:hover {
+      border-color: var(--line-hi);
+      color: var(--white);
+    }
+
     /* ================= INTERACTIVE MECHANICAL KEYCAP BAR ================= */
     .keybar {
       display: flex;
@@ -762,7 +799,7 @@
       justify-content: center;
       flex-wrap: wrap;
       gap: 10px;
-      margin-top: 24px;
+      margin-top: 14px;
     }
 
     .key-pill {
@@ -874,7 +911,7 @@
           </h1>
 
           <p class="hero-sub">
-            Real-time AI rewriting in every Windows app—powered by your Local LLM, Google Gemini, or Groq.
+            Real-time AI writing across WhatsApp, Gmail, social media, browsers, and every Windows app—powered by your Local LLM, Gemini, or Groq.
           </p>
         </div>
 
@@ -933,9 +970,10 @@
             <div class="fc-text" id="floatText"></div>
             <div class="fc-bar">
               <div class="preset-pills">
-                <button class="mini-pill active js-hover-tick" data-sc="chat" type="button">Chat</button>
-                <button class="mini-pill js-hover-tick" data-sc="prompt" type="button">AI Prompt</button>
+                <button class="mini-pill active js-hover-tick" data-sc="whatsapp" type="button">WhatsApp</button>
+                <button class="mini-pill js-hover-tick" data-sc="social" type="button">Social</button>
                 <button class="mini-pill js-hover-tick" data-sc="email" type="button">Email</button>
+                <button class="mini-pill js-hover-tick" data-sc="prompt" type="button">AI Prompt</button>
               </div>
               <button class="pill-btn white js-hover-tick" style="height: 32px; font-size: 12.5px;" id="applyBtn" type="button">
                 Press Tab to Apply
@@ -1000,11 +1038,23 @@
           </div>
 
           <div class="privacy-strip">
-            <span><strong>Works everywhere:</strong> Notepad, Chrome, Edge, Slack, WhatsApp, Gmail &amp; Electron IDEs.</span>
+            <span><strong>Works everywhere:</strong> WhatsApp, Gmail, Social Media, Slack, Chrome, Edge, Notepad &amp; Electron IDEs.</span>
             <span><strong>Preserves verbatim:</strong> URLs, emails, <code>@handles</code>, <code>`code`</code> &amp; Personal Dictionary.</span>
           </div>
         </div>
       </section>
+
+      <!-- Works Everywhere Highlight Strip -->
+      <div class="everywhere-bar" aria-label="Supported applications">
+        <span class="everywhere-label">Works everywhere</span>
+        <span class="app-tag">WhatsApp</span>
+        <span class="app-tag">Social Media</span>
+        <span class="app-tag">Gmail</span>
+        <span class="app-tag">Slack</span>
+        <span class="app-tag">Chrome &amp; Edge</span>
+        <span class="app-tag">Notepad</span>
+        <span class="app-tag">Electron IDEs</span>
+      </div>
 
       <!-- Interactive Mechanical Keycap Bar -->
       <div class="keybar" aria-label="Keyboard shortcuts">
@@ -1235,17 +1285,21 @@
 
     // ================= LIVE TYPEWRITER & APPLY =================
     const SCENARIOS = {
-      chat: {
-        original: "hey can u review the Q3 pricing deck before 4:30 pm? i updated the enterprise tier numbers and need signoff",
-        rewritten: "Hey, could you review the Q3 pricing deck before 4:30 pm? I updated the enterprise tier numbers and need your sign-off."
+      whatsapp: {
+        original: "hey sorry got stuck in traffic near indiranagar, will reach in 15 mins pls order coffee for me 😅",
+        rewritten: "Hey, sorry—got stuck in traffic near Indiranagar. I'll be there in 15 mins, please order a coffee for me 😅"
       },
-      prompt: {
-        original: "write a python script to parse large csv logs, dedupe by user_id, keep utf8 encoding, output summary json",
-        rewritten: "Write a Python script that parses large CSV log files, deduplicates rows by `user_id` while preserving UTF-8 encoding, and outputs a summary JSON report."
+      social: {
+        original: "just shipped v0.1 of Safetyper for windows!! works right inside whatsapp, gmail and chrome without switching tabs, try it and tell me what u think",
+        rewritten: "Just shipped v0.1 of Safetyper for Windows! It works right inside WhatsApp, Gmail, and Chrome without switching tabs—give it a try and let me know what you think."
       },
       email: {
         original: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, integration call Thursday 11:00 am IST, ask if her engineering team needs sandbox credentials or webhook docs before the call.",
         rewritten: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our integration call on Thursday at 11:00 am IST. We sent over the staging keys on Monday—please let me know if your engineering team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
+      },
+      prompt: {
+        original: "write a python script to parse large csv logs, dedupe by user_id, keep utf8 encoding, output summary json",
+        rewritten: "Write a Python script that parses large CSV log files, deduplicates rows by `user_id` while preserving UTF-8 encoding, and outputs a summary JSON report."
       }
     };
 
@@ -1255,7 +1309,7 @@
     const floatText = document.getElementById("floatText");
     const applyBtn = document.getElementById("applyBtn");
 
-    let activeSc = "chat";
+    let activeSc = "whatsapp";
     let applied = false;
     let timer = null;
 
@@ -1473,7 +1527,7 @@
       const initialTab = dockPills.querySelector(".dock-tab.active");
       if (initialTab) positionPill(initialTab);
     });
-    playScenario("chat", false);
+    playScenario("whatsapp", false);
   </script>
 </body>
 </html>
