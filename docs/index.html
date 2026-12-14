@@ -41,15 +41,13 @@
 
     a { color: inherit; text-decoration: none; }
 
-    /* Ambient cursor-following luminance */
+    /* Clean static top ambient light (no cursor-following glow) */
     .ambient {
       position: fixed;
       inset: 0;
       pointer-events: none;
       z-index: 0;
-      background:
-        radial-gradient(680px circle at var(--mx, 50%) var(--my, 18%), rgba(255, 255, 255, 0.045), transparent 62%),
-        radial-gradient(960px 380px at 50% -110px, rgba(255, 255, 255, 0.04), transparent 72%);
+      background: radial-gradient(960px 380px at 50% -110px, rgba(255, 255, 255, 0.04), transparent 72%);
     }
 
     .shell {
@@ -300,27 +298,12 @@
       pointer-events: none;
     }
 
-    /* Cursor-tracking subtle anodized sheen inside card */
-    .dl-tile::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      background: radial-gradient(240px circle at var(--cx, 80%) var(--cy, 15%), rgba(255, 255, 255, 0.085), transparent 65%);
-      opacity: 0;
-      transition: opacity 0.25s ease;
-      pointer-events: none;
-    }
-
     .dl-tile:hover {
       transform: translateY(-2px);
       box-shadow:
         0 0 0 1px rgba(255, 255, 255, 0.16),
-        0 0 28px -6px rgba(255, 255, 255, 0.1),
         0 18px 54px rgba(0, 0, 0, 0.72);
     }
-
-    .dl-tile:hover::after { opacity: 1; }
 
     .dl-tile-head {
       display: flex;
@@ -564,9 +547,10 @@
       border-radius: 16px;
       padding: 22px 24px;
       min-height: 112px;
-      font-size: 17px;
+      font-size: 16px;
       line-height: 1.62;
       color: var(--ink);
+      white-space: pre-line;
       transition: border-color 0.25s ease, box-shadow 0.3s ease;
     }
 
@@ -603,9 +587,10 @@
 
     .fc-text {
       padding: 18px 22px;
-      font-size: 15.5px;
-      line-height: 1.58;
+      font-size: 15px;
+      line-height: 1.62;
       color: var(--white);
+      white-space: pre-line;
     }
 
     .fc-bar {
@@ -936,10 +921,6 @@
             <button class="dock-tab" data-view="commands" type="button">Commands</button>
             <button class="dock-tab" data-view="providers" type="button">Providers &amp; Privacy</button>
           </div>
-          <div class="stage-indicator">
-            <span class="live-dot"></span>
-            <span id="stageStatus">Antigravity IDE · Listening</span>
-          </div>
         </div>
 
         <!-- VIEW 1: LIVE REWRITES -->
@@ -1217,29 +1198,9 @@
       el.addEventListener("pointerenter", sfxTick);
     });
 
-    // ================= AMBIENT SPOTLIGHT & SPECULAR CARD SHEEN =================
-    const ambient = document.getElementById("ambient");
-    window.addEventListener("pointermove", (e) => {
-      ambient.style.setProperty("--mx", e.clientX + "px");
-      ambient.style.setProperty("--my", e.clientY + "px");
-    }, { passive: true });
-
-    const dlTile = document.getElementById("dlTile");
-    dlTile.addEventListener("pointermove", (e) => {
-      const r = dlTile.getBoundingClientRect();
-      dlTile.style.setProperty("--cx", (e.clientX - r.left) + "px");
-      dlTile.style.setProperty("--cy", (e.clientY - r.top) + "px");
-    });
-
     // ================= SLIDING PILL MODE DOCK =================
     const dockPills = document.getElementById("dockPills");
     const slidingPill = document.getElementById("slidingPill");
-    const stageStatus = document.getElementById("stageStatus");
-    const STATUS_MAP = {
-      live: "Antigravity IDE · Listening",
-      commands: "Ctrl+Shift+F9 · 4 Writing Commands",
-      providers: "DPAPI Encrypted · Local & Cloud"
-    };
 
     function positionPill(activeTab) {
       const parentRect = dockPills.getBoundingClientRect();
@@ -1256,7 +1217,6 @@
         if (isTarget) activeTab = b;
       });
       document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + viewName));
-      stageStatus.textContent = STATUS_MAP[viewName] || "";
       if (activeTab) positionPill(activeTab);
     }
 
@@ -1276,16 +1236,16 @@
     // ================= LIVE TYPEWRITER & APPLY =================
     const SCENARIOS = {
       chat: {
-        original: "can u check why its taking this much time? i need to send the report to Priya by 3:30",
-        rewritten: "Can you check why it's taking this long? I need to send the report to Priya by 3:30."
+        original: "hey can u review the Q3 pricing deck before 4:30 pm? i updated the enterprise tier numbers and need signoff",
+        rewritten: "Hey, could you review the Q3 pricing deck before 4:30 pm? I updated the enterprise tier numbers and need your sign-off."
       },
       prompt: {
-        original: "write a python script to parse csv files and remove duplicate rows keep utf8 encoding",
-        rewritten: "Write a Python script that parses a CSV file, removes duplicate rows, and saves the result while maintaining UTF-8 encoding."
+        original: "write a python script to parse large csv logs, dedupe by user_id, keep utf8 encoding, output summary json",
+        rewritten: "Write a Python script that parses large CSV log files, deduplicates rows by `user_id` while preserving UTF-8 encoding, and outputs a summary JSON report."
       },
       email: {
-        original: "client Priya, demo moved to Thursday 4:30 pm, ask if she needs zoom link again",
-        rewritten: "Hi Priya, the demo has been moved to Thursday at 4:30 pm. Please let me know if you need the Zoom link again."
+        original: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, integration call Thursday 11:00 am IST, ask if her engineering team needs sandbox credentials or webhook docs before the call.",
+        rewritten: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our integration call on Thursday at 11:00 am IST. We sent over the staging keys on Monday—please let me know if your engineering team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
       }
     };
 
@@ -1371,20 +1331,20 @@
     // ================= COMMANDS VIEW =================
     const CMDS = {
       polish: {
-        before: "its not working correctly if i click tab still it shows old msg and ctl_shft+f9 is alos not working",
-        after: "It's not working correctly: pressing Tab still shows the old message, and Ctrl+Shift+F9 isn't responding."
+        before: "hey we pushed the checkout fix to staging, pls test card retries and let me know if latency stays under 200ms",
+        after: "Hi team, we've deployed the checkout fix to staging. Please test card retries and confirm whether latency stays under 200ms."
       },
       prompt: {
-        before: "fix the bug in `RewritePolicy.Accept` so it doesnt drop valid rewrites with utf8 or 2 tabs",
-        after: "Identify and fix the bug in `RewritePolicy.Accept` that causes valid rewrites containing UTF-8 tokens or small counts to be dropped."
+        before: "review my sql query for slow joins on orders_2026 table, keep postgres 16 syntax, suggest indexes only",
+        after: "Review the following PostgreSQL 16 query for slow joins on the `orders_2026` table. Suggest index improvements only, without rewriting the schema."
       },
       email: {
-        before: "client Priya, demo moved to Thursday 4:30 pm, ask if she needs zoom link again",
-        after: "Hi Priya, the demo has been moved to Thursday at 4:30 pm. Please let me know if you need the Zoom link again."
+        before: "Context: follow up with Ananya at Acme on API onboarding. Staging keys sent Monday, integration call Thursday 11:00 am IST, ask if her engineering team needs sandbox credentials or webhook docs before the call.",
+        after: "Hi Ananya,\n\nFollowing up on your API onboarding ahead of our integration call on Thursday at 11:00 am IST. We sent over the staging keys on Monday—please let me know if your engineering team needs sandbox credentials or the webhook documentation beforehand.\n\nBest regards,"
       },
       notes: {
-        before: "fix tab key in electron, check f9 shortcut, update installer for v0.1, test dark mode borders",
-        after: "• Fix Tab key replacement in Electron editors\n• Verify Ctrl+Shift+F9 command menu\n• Update Windows v0.1 installer\n• Review monochrome borders"
+        before: "q3 launch checklist: finalize stripe webhooks, run load test at 500 rps, confirm status page alerts with ops, publish changelog Friday",
+        after: "• Finalize Stripe webhook verification\n• Run load test at 500 RPS\n• Confirm status page alerts with Ops\n• Publish Q3 release changelog on Friday"
       }
     };
 
