@@ -142,10 +142,6 @@ The default endpoint is `http://localhost:11434`. If your Ollama instance runs o
 
 [WXT](https://wxt.dev) · [Svelte 5](https://svelte.dev) · TypeScript · ESLint · Prettier
 
-## License
-
-See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
 ## Windows desktop companion
 
 For live suggestions in compatible Windows edit fields using a local model, see [Safetyper for Windows](windows/README.md).
