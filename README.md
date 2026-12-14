@@ -1,147 +1,72 @@
-# Safetyper
+<p align="center">
+  <img src="windows/assets/Safetyper.png" alt="Safetyper Logo" width="88" height="88" />
+</p>
 
-Safetyper is a browser extension that provides grammar and spelling suggestions powered by AI models through [OpenRouter](https://openrouter.ai), [Groq](https://groq.com), or a local [Ollama](https://ollama.com) instance. The selected provider receives text when you check or translate it, including during checks triggered by the optional live mode. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+<h1 align="center">Safetyper</h1>
 
-## Features
+<p align="center">
+  <strong>Real-time AI writing, spelling, and prompt assistant for Windows.</strong><br/>
+  Works across native Windows apps, browsers, and Electron editors—powered by your local LLM, Gemini, or Groq.
+</p>
 
-- **Universal Input Detection** — works on any editable field across the web
-- **Multiple AI Providers** — OpenRouter (GPT, Claude, Gemini, Llama), Groq (Llama, Gemma, Mixtral), and Ollama (local models)
-- **Smart Caching** — reduces API calls and improves response time
-- **Visual Diff Display** — inline highlighting of changes
-- **Adaptive Icon Positioning** — smart placement for any input field size
-- **Multi-Browser** — local Chrome and Firefox builds
-- **Privacy-First** — secure API key storage, rate limiting, key format validation
+<p align="center">
+  <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest">
+    <img src="https://img.shields.io/github/v/release/PradeepSomannavar/safetyper?style=flat-square&color=111215&labelColor=08090A" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-111215?style=flat-square&labelColor=08090A" alt="Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/.NET-8.0-111215?style=flat-square&labelColor=08090A" alt=".NET 8" />
+</p>
 
-## Quick Start
+---
 
-1. Install dependencies: `bun install`
-2. (Optional) Create `.env` from `.env.example` with your API key
-3. Start dev server: `bun run dev` (Chrome) or `bun run dev:firefox` (Firefox)
-4. Load the extension in your browser
-5. Configure your API key in the extension popup (or it auto-loads from `.env` in dev mode)
+## Highlights
 
-You'll need [Bun](https://bun.sh/) (or Node.js 18+) and an API key from [OpenRouter](https://openrouter.ai/keys) or [Groq](https://console.groq.com/keys), or a local [Ollama](https://ollama.com) instance.
+- **Monochrome Desktop Application** — Clean black-and-white WPF workspace with a built-in **Rewrite Scratchpad**, per-app rules, dictionary management, and in-app provider configuration. No hidden tray-only workflow; starts listening immediately when opened and exits cleanly when closed.
+- **Live Typing Assistance Across Apps** — Watches active editors via Windows UI Automation (Notepad, Chrome, Edge, Slack, WhatsApp, Gmail, and Electron/IDE inputs). Offers a single clear rewrite after a short pause while preserving your meaning, tone, URLs, emails, inline code, and protected terms.
+- **Instant Keyboard Controls**
+  - `Tab` — Accept the suggested rewrite
+  - `Esc` — Dismiss the suggestion
+  - `Ctrl+Z` — Undo the rewrite in one step
+  - `Ctrl+Shift+F8` — Rewrite selected text (up to 1,200 characters)
+  - `Ctrl+Shift+F9` — Open the **Writing Commands** menu (*Polish message*, *Draft email*, *Improve AI prompt*, *Organize notes*)
+- **Local or Cloud AI Providers** — Switch seamlessly between **Automatic**, **Local** (vLLM, Ollama, LM Studio, or any OpenAI-compatible endpoint such as `http://localhost:3002/v1/chat/completions`), **Google Gemini**, and **Groq**. API keys saved in-app are encrypted for your Windows account via **Windows DPAPI** (environment variables remain supported as fallback).
+- **Per-App & Per-Site Writing Modes** — Set **Live**, **Shortcut only**, or **Off** per application or website, plus **Local only** for sensitive browser sites so their text never leaves your machine.
+- **Personal Dictionary** — Protect names, product terms, and acronyms verbatim while Safetyper polishes surrounding prose.
 
-## Development
+## Download & Install (Windows)
 
-### Environment Variables
+1. Download **`Safetyper-Setup-0.1.0-win-x64.exe`** from the [Latest Release](https://github.com/PradeepSomannavar/safetyper/releases/latest) (SHA-256 digest included).
+2. Run the installer (per-user install, bundles the .NET 8 runtime—no separate runtime install required).
+3. Launch **Safetyper** from the Start Menu.
+4. Open **Settings** inside the app to configure your Local model endpoint or save your Gemini / Groq API key, then click **Test Connection**.
 
-Copy `.env.example` to `.env` for dev mode:
+> Settings are stored locally under `%LOCALAPPDATA%\Safetyper\` and preserved across upgrades.
 
-```env
-VITE_OPENROUTER_API_KEY=sk-or-v1-...
-VITE_GROQ_API_KEY=gsk_...
+## Build from Source
+
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) on Windows 10 (build 19041+) or Windows 11.
+
+```powershell
+# Run the Windows desktop app directly
+dotnet run --project windows/Safetyper.Windows.csproj
+
+# Build the self-contained Windows x64 installer (requires Inno Setup)
+.\windows\installer\Build-Installer.ps1
 ```
 
-Keys auto-load in development only. The `.env` file is git-ignored.
+See [windows/README.md](windows/README.md) for detailed Windows desktop documentation.
 
-### Scripts
+## Browser Extension
+
+This repository also includes the original Safetyper browser extension (Chrome and Firefox) built with Bun/Vite:
 
 ```bash
-bun run dev              # Chrome dev server
-bun run dev:firefox      # Firefox dev server
-bun run build            # Build for Chrome
-bun run build:firefox    # Build for Firefox
-bun run zip              # Chrome distribution zip
-bun run zip:firefox      # Firefox distribution zip
-bun run check            # Type checking
-bun run lint             # ESLint
-bun run lint:fix         # ESLint with auto-fix
-bun run format           # Prettier
-bun run format:check     # Check formatting
+bun install
+bun run dev          # Chrome dev server
+bun run dev:firefox  # Firefox dev server
+bun run build        # Production build
 ```
 
-### Project Structure
+## Privacy
 
-```
-src/
-├── entrypoints/
-│   ├── background.ts        # Service worker (API key injection)
-│   ├── content.ts           # Content script (input detection)
-│   └── popup/               # Extension popup UI (Svelte 5)
-├── lib/content/
-│   ├── api-client.ts        # Provider-aware API client with caching
-│   ├── config.ts            # Provider configurations
-│   ├── diff-engine.ts       # Text diff implementation
-│   ├── dom-utils.ts         # DOM utilities & icon positioning
-│   ├── state-manager.ts     # State management
-│   ├── types.ts             # TypeScript definitions
-│   └── ui-manager.ts        # UI manager
-├── styles/                  # Content script CSS
-└── assets/                  # Fonts & images
-```
-
-## Using with Ollama
-
-Safetyper supports [Ollama](https://ollama.com) as a local, private provider — no API key needed.
-
-### Setup
-
-1. [Install Ollama](https://ollama.com/download) and pull a model (e.g. `ollama pull llama3.1`)
-2. Configure `OLLAMA_ORIGINS` to allow the browser extension to connect (see below)
-3. In the Safetyper popup, select **Ollama** as the provider and pick your model
-
-### Configuring `OLLAMA_ORIGINS`
-
-By default, Ollama only accepts requests from `localhost`. Browser extensions use a different origin (`chrome-extension://...` or `moz-extension://...`), so Ollama returns 403 unless you allow those origins.
-
-Allow extension origins, which is enough for Safetyper on Chrome and Firefox:
-
-```bash
-OLLAMA_ORIGINS="chrome-extension://*,moz-extension://*"
-```
-
-`OLLAMA_ORIGINS=*` also works, and it allows every website to call your Ollama server. Prefer the extension-scheme value above.
-
-Firefox's origin includes a per-install id, so a single pinned `moz-extension://` URL will not match every user. The `moz-extension://*` pattern covers those installs.
-
-**macOS:**
-
-```bash
-launchctl setenv OLLAMA_ORIGINS "chrome-extension://*,moz-extension://*"
-```
-
-Then restart the Ollama application.
-
-**Linux (systemd):**
-
-```bash
-sudo systemctl edit ollama
-```
-
-Add under `[Service]`:
-
-```ini
-[Service]
-Environment="OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*"
-```
-
-Then reload and restart:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl restart ollama
-```
-
-**Windows:**
-
-Set `OLLAMA_ORIGINS` as a system environment variable to `chrome-extension://*,moz-extension://*`, then restart Ollama.
-
-**Running from the terminal (any OS):**
-
-```bash
-OLLAMA_ORIGINS="chrome-extension://*,moz-extension://*" ollama serve
-```
-
-### Custom Endpoint
-
-The default endpoint is `http://localhost:11434`. If your Ollama instance runs on a different host or port, you can change it in the extension popup under the Ollama provider settings.
-
-
-## Tech Stack
-
-[WXT](https://wxt.dev) · [Svelte 5](https://svelte.dev) · TypeScript · ESLint · Prettier
-
-## Windows desktop companion
-
-For live suggestions in compatible Windows edit fields using a local model, see [Safetyper for Windows](windows/README.md).
+When Safetyper checks or transforms text, the active draft is sent only to your configured provider (**Local**, **Gemini**, or **Groq**). Use **Local** or per-site **Local only** rules to keep drafts strictly on your own machine. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
