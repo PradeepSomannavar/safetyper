@@ -67,11 +67,12 @@ internal static partial class RewritePolicy
             !PreservesLiterals(original, rewrite))
             return null;
 
-        if (hasNames)
+        if (hasNames && names.GetArrayLength() <= 4)
         {
             foreach (var name in names.EnumerateArray())
             {
-                if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } value)
+                if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } value ||
+                    value.Contains(' '))
                     continue;
 
                 var pattern = Whole(value);
@@ -79,9 +80,8 @@ internal static partial class RewritePolicy
                 var originals = Regex.Matches(original, pattern, options);
                 if (originals.Count == 0 || originals.Any(match => match.Value != originals[0].Value))
                     continue;
-                if (originals.Count != Regex.Count(rewrite, pattern, options))
-                    return null;
-                rewrite = Regex.Replace(rewrite, pattern, _ => originals[0].Value, options);
+                if (originals.Count == Regex.Count(rewrite, pattern, options))
+                    rewrite = Regex.Replace(rewrite, pattern, _ => originals[0].Value, options);
             }
         }
 
