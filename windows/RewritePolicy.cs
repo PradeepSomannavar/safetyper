@@ -39,10 +39,17 @@ internal static partial class RewritePolicy
     {
         using var document = JsonDocument.Parse(response);
         var result = document.RootElement;
-        if (result.ValueKind != JsonValueKind.Object || result.EnumerateObject().Count() != 2 ||
-            !result.TryGetProperty("rewrite", out var text) || text.ValueKind != JsonValueKind.String ||
-            !result.TryGetProperty("names", out var names) || names.ValueKind != JsonValueKind.Array)
+        if (result.ValueKind != JsonValueKind.Object)
             return null;
+
+        JsonElement text = default;
+        var hasText = result.TryGetProperty("rewrite", out text) || result.TryGetProperty("text", out text);
+        if (!hasText || text.ValueKind != JsonValueKind.String)
+            return null;
+
+        JsonElement names = default;
+        var hasNames = (result.TryGetProperty("names", out names) || result.TryGetProperty("name", out names)) &&
+            names.ValueKind == JsonValueKind.Array;
 
         var rewrite = text.GetString()!.Trim();
         if (selection && rewrite.Length != 0)
@@ -60,19 +67,22 @@ internal static partial class RewritePolicy
             !PreservesLiterals(original, rewrite))
             return null;
 
-        foreach (var name in names.EnumerateArray())
+        if (hasNames)
         {
-            if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } value)
-                continue;
+            foreach (var name in names.EnumerateArray())
+            {
+                if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } value)
+                    continue;
 
-            var pattern = Whole(value);
-            const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-            var originals = Regex.Matches(original, pattern, options);
-            if (originals.Count == 0 || originals.Any(match => match.Value != originals[0].Value))
-                continue;
-            if (originals.Count != Regex.Count(rewrite, pattern, options))
-                return null;
-            rewrite = Regex.Replace(rewrite, pattern, _ => originals[0].Value, options);
+                var pattern = Whole(value);
+                const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+                var originals = Regex.Matches(original, pattern, options);
+                if (originals.Count == 0 || originals.Any(match => match.Value != originals[0].Value))
+                    continue;
+                if (originals.Count != Regex.Count(rewrite, pattern, options))
+                    return null;
+                rewrite = Regex.Replace(rewrite, pattern, _ => originals[0].Value, options);
+            }
         }
 
         if (string.Equals(Comparable(original), Comparable(rewrite), StringComparison.OrdinalIgnoreCase))
