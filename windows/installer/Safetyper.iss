@@ -21,7 +21,8 @@ AppId={#SafetyperId}
 AppName={#SafetyperName}
 AppVersion={#AppVersion}
 AppPublisher=Safetyper
-AppPublisherURL=https://github.com/PradeepSomannavar/safetyper
+AppPublisherURL=https://safetyper.vercel.app
+AppSupportURL=https://github.com/PradeepSomannavar/safetyper
 DefaultDirName={localappdata}\Programs\{#SafetyperName}
 DefaultGroupName={#SafetyperName}
 DisableProgramGroupPage=yes
@@ -30,7 +31,9 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
-AppMutex=Local\Safetyper.Windows
+CloseApplications=force
+CloseApplicationsFilter=Safetyper.Windows.exe
+RestartApplications=no
 UninstallDisplayIcon={app}\Safetyper.Windows.exe
 SetupIconFile=..\assets\Safetyper.ico
 OutputDir={#ArtifactDir}
@@ -51,6 +54,7 @@ Source: "..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 
 #ifndef SmokeTest
 [Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"
 Name: "startup"; Description: "Start Safetyper when I sign in"; Flags: unchecked
 
 [InstallDelete]
@@ -58,8 +62,18 @@ Type: files; Name: "{userstartup}\Safetyper.lnk"; Check: not WizardIsTaskSelecte
 
 [Icons]
 Name: "{userprograms}\Safetyper"; Filename: "{app}\Safetyper.Windows.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\Safetyper"; Filename: "{app}\Safetyper.Windows.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{userstartup}\Safetyper"; Filename: "{app}\Safetyper.Windows.exe"; WorkingDir: "{app}"; Tasks: startup
 
 [Run]
 Filename: "{app}\Safetyper.Windows.exe"; Description: "Open Safetyper"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Safetyper.Windows.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
 #endif
