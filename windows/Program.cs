@@ -994,15 +994,14 @@ internal sealed class CorrectionContext : IDisposable
             if (target is not { } scope || modes.Effective(scope) == WritingMode.Off)
                 return null;
 
-            var element = AutomationElement.FocusedElement;
-            if (element is null || element.Current.ProcessId == Environment.ProcessId ||
-                element.Current.IsPassword || !element.Current.IsEnabled ||
-                (scope.IsBrowser && element.Current.AutomationId is "view_1012" or "addressEditBox"))
+            var focused = AutomationElement.FocusedElement;
+            if (focused is null || focused.Current.ProcessId == Environment.ProcessId)
                 return null;
 
-            var controlType = element.Current.ControlType;
-            var isCombo = controlType == ControlType.ComboBox;
-            if (controlType != ControlType.Edit && controlType != ControlType.Document && !isCombo)
+            // Chromium / Electron rich editors (WhatsApp Web, Antigravity IDE, Gmail, Slack) often place
+            // UIA focus on an inner Text/Group child inside the editable Edit/Document/ComboBox container.
+            var element = FindEditableContainer(focused, scope);
+            if (element is null || element.Current.IsPassword || !element.Current.IsEnabled)
                 return null;
 
             ValuePattern? value = null;
@@ -1018,10 +1017,18 @@ internal sealed class CorrectionContext : IDisposable
                 textPattern is TextPattern editor &&
                 editor.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not true)
             {
-                if (string.IsNullOrEmpty(text))
-                    text = editor.DocumentRange.GetText(12_001);
+                var docText = editor.DocumentRange.GetText(12_001);
+                if (string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(docText))
+                {
+                    text = docText;
+                    value = null; // ValuePattern does not reflect this rich editor's content.
+                }
+                else if (text is null)
+                {
+                    text = docText;
+                }
             }
-            else if (isCombo && value is null)
+            else if (element.Current.ControlType == ControlType.ComboBox && value is null)
             {
                 return null;
             }
@@ -1034,6 +1041,33 @@ internal sealed class CorrectionContext : IDisposable
         {
             return null;
         }
+    }
+
+    private static AutomationElement? FindEditableContainer(AutomationElement start, WritingTarget scope)
+    {
+        var current = start;
+        for (var depth = 0; depth < 5 && current is not null; depth++)
+        {
+            if (scope.IsBrowser && current.Current.AutomationId is "view_1012" or "addressEditBox")
+                return null;
+
+            var type = current.Current.ControlType;
+            if (type == ControlType.Edit || type == ControlType.Document)
+                return current;
+
+            if (type == ControlType.ComboBox &&
+                ((current.TryGetCurrentPattern(ValuePattern.Pattern, out var vp) && vp is ValuePattern w && !w.Current.IsReadOnly) ||
+                 (current.TryGetCurrentPattern(TextPattern.Pattern, out var tp) && tp is TextPattern t &&
+                  t.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not true)))
+                return current;
+
+            // Stop walking if we leave the text area into a window/pane chrome
+            if (type == ControlType.Window)
+                return null;
+
+            current = TreeWalker.ControlViewWalker.GetParent(current);
+        }
+        return null;
     }
 
     internal static bool IsAutomationError(Exception ex) =>
