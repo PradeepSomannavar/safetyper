@@ -12,12 +12,15 @@ internal sealed class VoiceRecorder : IDisposable
     private const int BufferMs = 100;
     private const int BufferBytes = SampleRate * (BitsPerSample / 8) * Channels * BufferMs / 1000;
 
-    private readonly object sync = new();
+    private readonly object lifecycleSync = new();
+    private readonly object pcmSync = new();
+    private readonly object winmmSync = new();
     private readonly WaveInProc callback;
     private IntPtr handle;
-    private readonly List<BufferSlot> slots = [];
+    private BufferSlot[] slots = [];
     private MemoryStream? pcm;
-    private bool recording;
+    private volatile bool recording;
+    private int activeCallbacks;
 
     public event Action<float>? LevelChanged;
 
@@ -26,15 +29,12 @@ internal sealed class VoiceRecorder : IDisposable
         callback = OnWaveIn;
     }
 
-    public bool IsRecording
-    {
-        get { lock (sync) return recording; }
-    }
+    public bool IsRecording => recording;
 
     public bool Start(out string? error)
     {
         error = null;
-        lock (sync)
+        lock (lifecycleSync)
         {
             if (recording)
                 return true;
@@ -50,16 +50,17 @@ internal sealed class VoiceRecorder : IDisposable
                 ExtraSize = 0,
             };
 
-            var openResult = WaveInOpen(out handle, WaveMapper, ref format, callback, IntPtr.Zero, CallbackFunction);
+            var openResult = WaveInOpen(out var openedHandle, WaveMapper, ref format, callback, IntPtr.Zero, CallbackFunction);
             if (openResult != 0)
             {
                 error = $"Could not open microphone (WinMM error {openResult}).";
-                handle = IntPtr.Zero;
                 return false;
             }
 
-            pcm = new MemoryStream(SampleRate * 2 * 10);
-            slots.Clear();
+            lock (pcmSync)
+                pcm = new MemoryStream(SampleRate * 2 * 10);
+
+            var allocated = new List<BufferSlot>(BufferCount);
             for (var i = 0; i < BufferCount; i++)
             {
                 var buffer = new byte[BufferBytes];
@@ -71,17 +72,21 @@ internal sealed class VoiceRecorder : IDisposable
                 };
                 var headerPtr = Marshal.AllocHGlobal(Marshal.SizeOf<WaveHeader>());
                 Marshal.StructureToPtr(header, headerPtr, false);
-                WaveInPrepareHeader(handle, headerPtr, (uint)Marshal.SizeOf<WaveHeader>());
-                WaveInAddBuffer(handle, headerPtr, (uint)Marshal.SizeOf<WaveHeader>());
-                slots.Add(new BufferSlot(buffer, dataPin, headerPtr));
+                WaveInPrepareHeader(openedHandle, headerPtr, (uint)Marshal.SizeOf<WaveHeader>());
+                WaveInAddBuffer(openedHandle, headerPtr, (uint)Marshal.SizeOf<WaveHeader>());
+                allocated.Add(new BufferSlot(buffer, dataPin, headerPtr));
             }
+            slots = [.. allocated];
+
+            lock (winmmSync)
+                handle = openedHandle;
 
             recording = true;
-            var startResult = WaveInStart(handle);
+            var startResult = WaveInStart(openedHandle);
             if (startResult != 0)
             {
                 error = $"Could not start recording (WinMM error {startResult}).";
-                CleanupLocked();
+                StopInternal();
                 return false;
             }
             return true;
@@ -90,49 +95,122 @@ internal sealed class VoiceRecorder : IDisposable
 
     public byte[] StopAndGetWav()
     {
-        byte[] rawPcm;
-        lock (sync)
-        {
-            if (!recording)
-                return [];
-            recording = false;
-            if (handle != IntPtr.Zero)
-            {
-                WaveInStop(handle);
-                WaveInReset(handle);
-            }
-            rawPcm = pcm?.ToArray() ?? [];
-            CleanupLocked();
-        }
+        var rawPcm = StopInternal();
         return rawPcm.Length < 1600 ? [] : WrapAsWav(rawPcm);
+    }
+
+    private byte[] StopInternal()
+    {
+        lock (lifecycleSync)
+        {
+            recording = false;
+
+            IntPtr h;
+            lock (winmmSync)
+            {
+                h = handle;
+                handle = IntPtr.Zero;
+            }
+
+            if (h != IntPtr.Zero)
+            {
+                // Called outside any lock held by OnWaveIn so WinMM's WIM_DATA flush never deadlocks.
+                WaveInStop(h);
+                WaveInReset(h);
+            }
+
+            var waitUntil = Environment.TickCount64 + 250;
+            while (Volatile.Read(ref activeCallbacks) > 0 && Environment.TickCount64 < waitUntil)
+                Thread.Sleep(5);
+
+            var currentSlots = slots;
+            slots = [];
+
+            if (h != IntPtr.Zero)
+            {
+                foreach (var slot in currentSlots)
+                    WaveInUnprepareHeader(h, slot.HeaderPtr, (uint)Marshal.SizeOf<WaveHeader>());
+                WaveInClose(h);
+            }
+
+            foreach (var slot in currentSlots)
+            {
+                if (slot.DataPin.IsAllocated)
+                    slot.DataPin.Free();
+                if (slot.HeaderPtr != IntPtr.Zero)
+                    Marshal.FreeHGlobal(slot.HeaderPtr);
+            }
+
+            byte[] rawPcm;
+            lock (pcmSync)
+            {
+                rawPcm = pcm?.ToArray() ?? [];
+                pcm?.Dispose();
+                pcm = null;
+            }
+            return rawPcm;
+        }
     }
 
     private void OnWaveIn(IntPtr hwi, uint msg, IntPtr instance, IntPtr param1, IntPtr param2)
     {
-        if (msg != WimData)
+        if (msg != WimData || !recording)
             return;
 
-        float level = 0;
-        lock (sync)
+        Interlocked.Increment(ref activeCallbacks);
+        try
         {
-            if (!recording || handle == IntPtr.Zero || pcm is null)
+            if (!recording)
                 return;
 
             var header = Marshal.PtrToStructure<WaveHeader>(param1);
             var recorded = (int)header.BytesRecorded;
+            float level = 0;
+
             if (recorded > 0)
             {
-                var slot = slots.FirstOrDefault(s => s.HeaderPtr == param1);
+                var currentSlots = slots;
+                BufferSlot? slot = null;
+                for (var i = 0; i < currentSlots.Length; i++)
+                {
+                    if (currentSlots[i].HeaderPtr == param1)
+                    {
+                        slot = currentSlots[i];
+                        break;
+                    }
+                }
                 if (slot is not null)
                 {
-                    pcm.Write(slot.Buffer, 0, Math.Min(recorded, slot.Buffer.Length));
-                    level = ComputeRms(slot.Buffer, Math.Min(recorded, slot.Buffer.Length));
+                    var count = Math.Min(recorded, slot.Buffer.Length);
+                    lock (pcmSync)
+                        pcm?.Write(slot.Buffer, 0, count);
+                    level = ComputeRms(slot.Buffer, count);
                 }
             }
-            WaveInAddBuffer(handle, param1, (uint)Marshal.SizeOf<WaveHeader>());
+
+            // Never call waveInAddBuffer directly inside waveInProc (WinMM deadlock hazard).
+            if (recording)
+                ThreadPool.QueueUserWorkItem(_ => RequeueBuffer(hwi, param1));
+
+            if (level > 0 && recording)
+            {
+                try { LevelChanged?.Invoke(level); }
+                catch { /* ignore UI shutdown races */ }
+            }
         }
-        if (level > 0)
-            LevelChanged?.Invoke(level);
+        finally
+        {
+            Interlocked.Decrement(ref activeCallbacks);
+        }
+    }
+
+    private void RequeueBuffer(IntPtr hwi, IntPtr headerPtr)
+    {
+        lock (winmmSync)
+        {
+            if (recording && handle == hwi && handle != IntPtr.Zero)
+                WaveInAddBuffer(handle, headerPtr, (uint)Marshal.SizeOf<WaveHeader>());
+        }
     }
 
     private static float ComputeRms(byte[] buffer, int count)
@@ -169,35 +247,7 @@ internal sealed class VoiceRecorder : IDisposable
         return ms.ToArray();
     }
 
-    private void CleanupLocked()
-    {
-        if (handle != IntPtr.Zero)
-        {
-            foreach (var slot in slots)
-                WaveInUnprepareHeader(handle, slot.HeaderPtr, (uint)Marshal.SizeOf<WaveHeader>());
-            WaveInClose(handle);
-            handle = IntPtr.Zero;
-        }
-        foreach (var slot in slots)
-        {
-            if (slot.DataPin.IsAllocated)
-                slot.DataPin.Free();
-            if (slot.HeaderPtr != IntPtr.Zero)
-                Marshal.FreeHGlobal(slot.HeaderPtr);
-        }
-        slots.Clear();
-        pcm?.Dispose();
-        pcm = null;
-    }
-
-    public void Dispose()
-    {
-        lock (sync)
-        {
-            recording = false;
-            CleanupLocked();
-        }
-    }
+    public void Dispose() => StopInternal();
 
     private sealed record BufferSlot(byte[] Buffer, GCHandle DataPin, IntPtr HeaderPtr);
 

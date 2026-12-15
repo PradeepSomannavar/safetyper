@@ -8,6 +8,8 @@ internal sealed class VoiceStatusPill : Form
     private float audioLevel;
     private readonly Font labelFont = new("Segoe UI", 9.5f, FontStyle.Bold);
 
+    public event Action? PillClicked;
+
     public VoiceStatusPill()
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -17,7 +19,19 @@ internal sealed class VoiceStatusPill : Form
         Size = new Size(210, 38);
         BackColor = Color.FromArgb(0x11, 0x12, 0x15);
         DoubleBuffered = true;
+        Cursor = Cursors.Hand;
         AccessibleName = "Safetyper voice dictation";
+        Click += (_, _) => PillClicked?.Invoke();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0021) // WM_MOUSEACTIVATE
+        {
+            m.Result = new IntPtr(3); // MA_NOACTIVATE
+            return;
+        }
+        base.WndProc(ref m);
     }
 
     protected override bool ShowWithoutActivation => true;

@@ -17,6 +17,7 @@ internal sealed class SuggestionKeys : IDisposable
     private readonly Action observeUndo;
     private readonly Action? pttDown;
     private readonly Action? pttUp;
+    private readonly Action? pttCancel;
     private int pttVk = 0xA5; // VK_RMENU (Right Alt)
     private bool pttHeld;
     private IntPtr window;
@@ -25,7 +26,7 @@ internal sealed class SuggestionKeys : IDisposable
     private int swallowedKey;
 
     public SuggestionKeys(Control dispatcher, Action accept, Action dismiss, Action undo, Action observeUndo,
-        Action? pttDown = null, Action? pttUp = null)
+        Action? pttDown = null, Action? pttUp = null, Action? pttCancel = null)
     {
         this.dispatcher = dispatcher;
         this.accept = accept;
@@ -34,9 +35,12 @@ internal sealed class SuggestionKeys : IDisposable
         this.observeUndo = observeUndo;
         this.pttDown = pttDown;
         this.pttUp = pttUp;
+        this.pttCancel = pttCancel;
         callback = OnKey;
         hook = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0); // WH_KEYBOARD_LL
     }
+
+    public void ResetPushToTalk() => pttHeld = false;
 
     public void SetPushToTalkKey(string keyName) => pttVk = keyName switch
     {
@@ -69,7 +73,15 @@ internal sealed class SuggestionKeys : IDisposable
         var kind = message.ToInt32();
         var key = Marshal.ReadInt32(data);
 
-        // Push-to-Talk hold key (press and hold to speak, stops on release)
+        // Push-to-Talk hold key (press and hold to speak, stops on release; Esc cancels)
+        if (pttHeld && key == (int)Keys.Escape && (kind is KeyDown or SysKeyDown) && pttCancel is not null)
+        {
+            pttHeld = false;
+            if (dispatcher.IsHandleCreated)
+                dispatcher.BeginInvoke(pttCancel);
+            return new IntPtr(1);
+        }
+
         if (pttVk != 0 && key == pttVk && pttDown is not null && pttUp is not null)
         {
             if (kind is KeyDown or SysKeyDown)

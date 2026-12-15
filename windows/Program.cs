@@ -115,6 +115,7 @@ internal sealed class CorrectionContext : IDisposable
     private Field? quickDraftField;
     private WritingTarget? dictationTarget;
     private bool dictating;
+    private long dictationStartedAt;
     private Suggestion? suggestion;
     private EmailOffer? emailOffer;
     private CommandTarget? commandTarget;
@@ -176,8 +177,13 @@ internal sealed class CorrectionContext : IDisposable
         palette = new CommandPalette(ChooseCommand);
         quickDraftBar = new QuickDraftBar(SubmitQuickDraft, () => quickDraftField = null);
         keys = new SuggestionKeys(card, Apply, DismissSuggestion, UndoFallback, ObserveUndo,
-            StartDictation, StopAndProcessDictation);
+            StartDictation, StopAndProcessDictation, CancelDictation);
         keys.SetPushToTalkKey(providerSettings.PushToTalkKey);
+        voicePill.PillClicked += () =>
+        {
+            if (dictating)
+                StopAndProcessDictation();
+        };
         recorder.LevelChanged += level =>
         {
             if (card.IsHandleCreated)
@@ -251,15 +257,28 @@ internal sealed class CorrectionContext : IDisposable
         dictationTarget = ReadTarget();
         if (!recorder.Start(out var error))
         {
+            keys.ResetPushToTalk();
             Show(error ?? "Could not start microphone recording.");
             return;
         }
         dictating = true;
+        dictationStartedAt = Environment.TickCount64;
         voicePill.ShowStatus("Listening…", 0.3f);
+    }
+
+    private void CancelDictation()
+    {
+        keys.ResetPushToTalk();
+        if (!dictating)
+            return;
+        dictating = false;
+        _ = recorder.StopAndGetWav();
+        voicePill.Hide();
     }
 
     private async void StopAndProcessDictation()
     {
+        keys.ResetPushToTalk();
         if (!dictating)
             return;
         dictating = false;
@@ -402,6 +421,12 @@ internal sealed class CorrectionContext : IDisposable
         }
         if (!enabled || applying)
             return;
+        if (dictating)
+        {
+            if (Environment.TickCount64 - dictationStartedAt > 60_000)
+                StopAndProcessDictation();
+            return;
+        }
 
         var field = ReadField(target);
         keys.TrackEditor(field?.Window ?? IntPtr.Zero);
