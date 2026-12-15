@@ -29,7 +29,7 @@ internal sealed record VoiceProfileData
         if (!string.IsNullOrWhiteSpace(Role))
             parts.Add($"Writer's role/context: {Role.Trim()}.");
         if (!string.IsNullOrWhiteSpace(SignOff))
-            parts.Add($"Preferred email sign-off (only when drafting full emails): {SignOff.Trim()}.");
+            parts.Add($"Preferred email sign-off (only when drafting full emails; place after a blank line with closing and name on separate lines, e.g. 'Best,\\nName'): {SignOff.Trim()}.");
         if (!string.IsNullOrWhiteSpace(StyleRules))
             parts.Add($"Personal style rules: {StyleRules.Trim()}");
         return " Writer voice profile: " + string.Join(" ", parts);

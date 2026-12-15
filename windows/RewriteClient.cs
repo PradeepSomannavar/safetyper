@@ -244,12 +244,24 @@ internal sealed class RewriteClient(
     public async Task<string?> GenerateEmail(string original, EmailAction action, RewriteProvider provider,
         IReadOnlyList<string> dictionary, CancellationToken token, VoiceProfileData? voice = null)
     {
+        var hasSignOff = !string.IsNullOrWhiteSpace(voice?.SignOff);
         var task = action == EmailAction.Draft
-            ? "Turn the notes into a concise email body."
-            : "Write only the missing continuation. Do not repeat existing prose. A final bracketed line is drafting guidance " +
-                "for what to add and will be replaced. When completing an unfinished sentence, return only its remaining words.";
+            ? "Turn the notes into a well-structured, concise email body formatted with proper line breaks (\\n). " +
+              "Structure the email cleanly as:\n" +
+              "1. Greeting on its own line (e.g. 'Hi Priya,'), followed by a blank line (\\n\\n).\n" +
+              "2. Short, clear body paragraph(s) separated by blank lines (\\n\\n). When listing 2 or more distinct updates, items, or action points, format them as concise '- ' bullet points on separate lines.\n" +
+              (hasSignOff
+                  ? "3. A blank line (\\n\\n) followed by the writer's preferred sign-off formatted on separate lines (e.g. 'Best,\\nPradeep').\n"
+                  : "3. Only include a sign-off (after a blank line) if the notes explicitly ask for one; otherwise do not invent a signature.\n") +
+              "Never collapse the greeting, body, and sign-off onto a single line."
+            : "Write only the missing continuation. Do not repeat existing prose or add a duplicate greeting. " +
+              "A final bracketed line is drafting guidance for what to add and will be replaced. " +
+              "When completing an unfinished sentence, return only its remaining words. Use \\n\\n before any new paragraph or sign-off.";
+        var signatureRule = hasSignOff
+            ? "Do not invent dates, people, reasons, numbers, or commitments."
+            : "Do not invent dates, people, reasons, numbers, commitments, or a signature.";
         var instructions = task + " Use only the supplied facts and explicit requirements. Preserve names and literal details " +
-            "exactly. Do not invent dates, people, reasons, numbers, commitments, or a signature. Never include a subject " +
+            "exactly. " + signatureRule + " Never include a subject " +
             "line or recipient field. Keep the draft language and intended tone." +
             (voice?.BuildPromptGuidance() ?? string.Empty) +
             " Return JSON with only one string property body.";
@@ -308,7 +320,9 @@ internal sealed class RewriteClient(
         IReadOnlyList<string> dictionary, CancellationToken token)
     {
         var system = "Write the exact ready-to-send message or reply requested by the user. " +
-            "Keep it natural, concise, and helpful. Never add explanations or markdown fences." +
+            "Keep it natural, concise, and helpful. Never add explanations or markdown fences. " +
+            "When the request is for an email, structure it with proper line breaks (\\n): greeting on its own line, " +
+            "a blank line, concise body paragraph(s) (or '- ' bullets for multiple points), and a blank line before the sign-off on separate lines." +
             VoiceProfileStore.ToneGuidance(tone) +
             (voice?.BuildPromptGuidance() ?? string.Empty) +
             " Return ONLY a JSON object with one string property \"text\".";
