@@ -263,6 +263,7 @@ internal sealed class CorrectionContext : IDisposable
         }
         dictating = true;
         dictationStartedAt = Environment.TickCount64;
+        VoiceSound.PlayStart();
         voicePill.ShowStatus("Listening…", 0.3f);
     }
 
@@ -272,6 +273,7 @@ internal sealed class CorrectionContext : IDisposable
         if (!dictating)
             return;
         dictating = false;
+        VoiceSound.PlayStop();
         _ = recorder.StopAndGetWav();
         voicePill.Hide();
     }
@@ -282,6 +284,7 @@ internal sealed class CorrectionContext : IDisposable
         if (!dictating)
             return;
         dictating = false;
+        VoiceSound.PlayStop();
 
         var wav = recorder.StopAndGetWav();
         if (wav.Length == 0)
