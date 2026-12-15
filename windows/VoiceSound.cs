@@ -28,40 +28,44 @@ internal static class VoiceSound
         catch { /* ignore audio device errors */ }
     }
 
-    // Modern tactile micro-click + airy crystalline major-9th harmonic bloom (C6 -> G6 -> D7)
+    // "Liquid Glass Activation": subtle air-valve transient + upward resonant liquid glide + FM crystal ping
     private static byte[] BuildStartSound()
     {
-        const double totalSec = 0.24;
+        const double totalSec = 0.25;
         var count = (int)(SampleRate * totalSec);
         var mix = new double[count];
 
-        // 1. Subtle precision switch transient (soft pitch-drop pulse, 16ms)
-        AddPitchDropPulse(mix, startSec: 0.0, durSec: 0.016, startHz: 240, endHz: 95, gain: 0.22);
+        // 1. Soft airy transient (precision shutter/valve breath, 22ms)
+        AddAirPuff(mix, startSec: 0.000, durSec: 0.022, gain: 0.09, seed: 42);
 
-        // 2. Staggered crystalline harmonic shimmer (velvety detuned sine + soft octave sparkle)
-        AddGlassTone(mix, startSec: 0.008, durSec: 0.170, freqHz: 523.25, gain: 0.20, detuneHz: 1.4);  // C5 warmth
-        AddGlassTone(mix, startSec: 0.022, durSec: 0.165, freqHz: 783.99, gain: 0.18, detuneHz: 1.8);  // G5 fifth
-        AddGlassTone(mix, startSec: 0.040, durSec: 0.175, freqHz: 1174.66, gain: 0.16, detuneHz: 2.2); // D6 airy 9th
-        AddGlassTone(mix, startSec: 0.055, durSec: 0.145, freqHz: 1567.98, gain: 0.08, detuneHz: 2.5); // G6 subtle shimmer
+        // 2. Smooth upward liquid-bubble resonant glide (310 Hz -> 980 Hz, 46ms)
+        AddPitchGlide(mix, startSec: 0.004, durSec: 0.046, startHz: 310, endHz: 980, gain: 0.26);
+
+        // 3. FM crystal-kalimba shimmer ping (carrier 1174.66 Hz D6, 3:1 harmonic modulator)
+        AddFmCrystalPing(mix, startSec: 0.036, durSec: 0.195, carrierHz: 1174.66, modRatio: 3.0, modIndex: 1.55, gain: 0.22);
+
+        // 4. Warm harmonic body an octave below (587.33 Hz D5) + airy fifth sparkle (1760 Hz A6)
+        AddFmCrystalPing(mix, startSec: 0.042, durSec: 0.165, carrierHz: 587.33, modRatio: 2.0, modIndex: 0.45, gain: 0.16);
+        AddFmCrystalPing(mix, startSec: 0.062, durSec: 0.145, carrierHz: 1760.00, modRatio: 2.0, modIndex: 0.35, gain: 0.08);
 
         return EncodeWav(mix);
     }
 
-    // Sleek magnetic snap-down confirmation (G5 -> C5 + soft low thump)
+    // "Magnetic Seal": silky downward liquid glide + muted woody-glass FM tap
     private static byte[] BuildStopSound()
     {
         const double totalSec = 0.17;
         var count = (int)(SampleRate * totalSec);
         var mix = new double[count];
 
-        AddGlassTone(mix, startSec: 0.000, durSec: 0.085, freqHz: 783.99, gain: 0.16, detuneHz: 1.2); // G5
-        AddGlassTone(mix, startSec: 0.032, durSec: 0.115, freqHz: 523.25, gain: 0.19, detuneHz: 1.0); // C5
-        AddPitchDropPulse(mix, startSec: 0.030, durSec: 0.022, startHz: 165, endHz: 72, gain: 0.18);
+        AddPitchGlide(mix, startSec: 0.000, durSec: 0.050, startHz: 860, endHz: 270, gain: 0.24);
+        AddFmCrystalPing(mix, startSec: 0.022, durSec: 0.115, carrierHz: 587.33, modRatio: 2.0, modIndex: 0.70, gain: 0.17);
+        AddAirPuff(mix, startSec: 0.028, durSec: 0.015, gain: 0.06, seed: 99);
 
         return EncodeWav(mix);
     }
 
-    private static void AddPitchDropPulse(double[] mix, double startSec, double durSec,
+    private static void AddPitchGlide(double[] mix, double startSec, double durSec,
         double startHz, double endHz, double gain)
     {
         var startIdx = (int)(startSec * SampleRate);
@@ -71,34 +75,55 @@ internal static class VoiceSound
         for (var i = 0; i < len && startIdx + i < mix.Length; i++)
         {
             var p = (double)i / len;
-            var freq = startHz + (endHz - startHz) * p;
+            // Exponential frequency sweep sounds natural and liquid to human ears
+            var freq = startHz * Math.Pow(endHz / startHz, p);
             phase += 2.0 * Math.PI * freq / SampleRate;
-            var env = Math.Sin(Math.PI * p) * Math.Exp(-2.2 * p);
-            mix[startIdx + i] += Math.Sin(phase) * env * gain;
+            var env = Math.Sin(Math.PI * p) * Math.Exp(-1.3 * p);
+            var wave = Math.Sin(phase) * 0.82 + Math.Sin(phase * 2.0) * 0.18;
+            mix[startIdx + i] += wave * env * gain;
         }
     }
 
-    private static void AddGlassTone(double[] mix, double startSec, double durSec,
-        double freqHz, double gain, double detuneHz)
+    private static void AddFmCrystalPing(double[] mix, double startSec, double durSec,
+        double carrierHz, double modRatio, double modIndex, double gain)
     {
         var startIdx = (int)(startSec * SampleRate);
         var len = (int)(durSec * SampleRate);
-        var attack = Math.Max(1, (int)(0.008 * SampleRate));
+        var attack = Math.Max(1, (int)(0.004 * SampleRate));
 
         for (var i = 0; i < len && startIdx + i < mix.Length; i++)
         {
             var t = (double)i / SampleRate;
             var env = i < attack
                 ? (double)i / attack
-                : Math.Exp(-6.2 * (t - 0.008) / durSec);
+                : Math.Exp(-7.0 * (t - 0.004) / durSec);
 
-            // Slight dual-oscillator chorus + gentle 2nd harmonic for a lush modern chime
-            var primary = Math.Sin(2.0 * Math.PI * freqHz * t);
-            var chorus = Math.Sin(2.0 * Math.PI * (freqHz + detuneHz) * t);
-            var overtone = Math.Sin(2.0 * Math.PI * (freqHz * 2.0) * t) * Math.Exp(-10.0 * t / durSec);
+            // Fast-decaying modulation index gives a crisp metallic-glass attack that settles into pure silk
+            var index = modIndex * Math.Exp(-24.0 * t);
+            var mod = Math.Sin(2.0 * Math.PI * (carrierHz * modRatio) * t) * index;
+            var sample = Math.Sin(2.0 * Math.PI * carrierHz * t + mod);
+            mix[startIdx + i] += sample * env * gain;
+        }
+    }
 
-            var sample = (primary * 0.56 + chorus * 0.30 + overtone * 0.14) * env * gain;
-            mix[startIdx + i] += sample;
+    private static void AddAirPuff(double[] mix, double startSec, double durSec, double gain, int seed)
+    {
+        var rng = new Random(seed);
+        var startIdx = (int)(startSec * SampleRate);
+        var len = (int)(durSec * SampleRate);
+        double lp = 0;
+        double prev = 0;
+
+        for (var i = 0; i < len && startIdx + i < mix.Length; i++)
+        {
+            var p = (double)i / len;
+            var white = rng.NextDouble() * 2.0 - 1.0;
+            // Simple band-shaped soft air filter (high-pass + low-pass)
+            var hp = white - prev * 0.85;
+            prev = white;
+            lp += (hp - lp) * 0.22;
+            var env = Math.Sin(Math.PI * p) * Math.Exp(-2.5 * p);
+            mix[startIdx + i] += lp * env * gain;
         }
     }
 
@@ -107,8 +132,7 @@ internal static class VoiceSound
         var pcm = new byte[mix.Length * 2];
         for (var i = 0; i < mix.Length; i++)
         {
-            // Soft tanh limiter to prevent any digital clipping
-            var shaped = Math.Tanh(mix[i] * 1.15);
+            var shaped = Math.Tanh(mix[i] * 1.25);
             var s = (short)(Math.Clamp(shaped, -0.96, 0.96) * short.MaxValue);
             pcm[i * 2] = (byte)(s & 0xFF);
             pcm[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
