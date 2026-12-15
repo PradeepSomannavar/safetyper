@@ -380,7 +380,7 @@ internal sealed class RewriteClient(
         var useGemini = provider == RewriteProvider.Gemini;
         var useGroq = provider == RewriteProvider.Groq;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(useGemini || useGroq ? 10 : 60));
+        deadline.CancelAfter(TimeSpan.FromSeconds(useGemini || useGroq ? 25 : 60));
         var token = deadline.Token;
         using var request = new HttpRequestMessage(HttpMethod.Post, useGemini
             ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"

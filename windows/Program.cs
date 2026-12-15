@@ -538,7 +538,10 @@ internal sealed class CorrectionContext : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
         {
             System.Diagnostics.Debug.WriteLine(ex);
-            Show("Safetyper couldn't complete the writing command.");
+            var reason = ex is OperationCanceledException ? "request timed out"
+                : ex is HttpRequestException http ? http.Message
+                : "invalid response";
+            Show($"Safetyper couldn't complete the writing command ({reason}).");
         }
         finally
         {
