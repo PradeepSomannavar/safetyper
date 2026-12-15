@@ -437,6 +437,13 @@
                         </StackPanel>
                     </Button>
 
+                    <Button x:Name="NavHistory" Style="{StaticResource NavButton}" Click="NavHistory_Click" Margin="0,0,0,2">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M10,3 A7,7 0 1 0 17,10 A7,7 0 1 0 10,3 M10,6 V10 L13,11.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.35" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0"/>
+                            <TextBlock Text="History" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
                     <Button x:Name="NavModes" Style="{StaticResource NavButton}" Click="NavModes_Click" Margin="0,0,0,2">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="M3,6 H17 M3,12 H17 M7,3.5 V8.5 M13,9.5 V14.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.35" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0"/>
@@ -570,9 +577,12 @@
                                     <WrapPanel Grid.Column="0" VerticalAlignment="Center">
                                         <Button x:Name="BtnScratchRewrite" Style="{StaticResource PrimaryButton}" Content="Rewrite" Click="ScratchRewrite_Click" Margin="0,0,6,6"/>
                                         <Button x:Name="BtnScratchPolish" Style="{StaticResource SecondaryButton}" Content="Polish" Click="ScratchPolish_Click" Margin="0,0,6,6"/>
+                                        <Button x:Name="BtnScratchConcise" Style="{StaticResource SecondaryButton}" Content="Concise" Click="ScratchConcise_Click" Margin="0,0,6,6"/>
+                                        <Button x:Name="BtnScratchProfessional" Style="{StaticResource SecondaryButton}" Content="Professional" Click="ScratchProfessional_Click" Margin="0,0,6,6"/>
                                         <Button x:Name="BtnScratchEmail" Style="{StaticResource SecondaryButton}" Content="Draft email" Click="ScratchEmail_Click" Margin="0,0,6,6"/>
                                         <Button x:Name="BtnScratchPrompt" Style="{StaticResource SecondaryButton}" Content="Improve prompt" Click="ScratchPrompt_Click" Margin="0,0,6,6"/>
-                                        <Button x:Name="BtnScratchNotes" Style="{StaticResource SecondaryButton}" Content="Organize notes" Click="ScratchNotes_Click" Margin="0,0,0,6"/>
+                                        <Button x:Name="BtnScratchNotes" Style="{StaticResource SecondaryButton}" Content="Organize notes" Click="ScratchNotes_Click" Margin="0,0,6,6"/>
+                                        <Button x:Name="BtnScratchDictation" Style="{StaticResource SecondaryButton}" Content="Clean dictation" Click="ScratchDictation_Click" Margin="0,0,0,6"/>
                                     </WrapPanel>
                                     <Button Grid.Column="1" Style="{StaticResource GhostButton}" Content="Clear" Click="ScratchClear_Click" VerticalAlignment="Top"/>
                                 </Grid>
@@ -627,9 +637,17 @@
                                     <Border Style="{StaticResource Keycap}"><TextBlock Text="Ctrl+Shift+F8" FontSize="11" FontFamily="Cascadia Mono, Consolas" Foreground="#F7F8F8"/></Border>
                                     <TextBlock Text="Rewrite selection" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,22,4" VerticalAlignment="Center">
                                     <Border Style="{StaticResource Keycap}"><TextBlock Text="Ctrl+Shift+F9" FontSize="11" FontFamily="Cascadia Mono, Consolas" Foreground="#F7F8F8"/></Border>
                                     <TextBlock x:Name="CardShortcutDetail" Text="Command menu" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,22,4" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource Keycap}"><TextBlock Text="Ctrl+Shift+Space" FontSize="11" FontFamily="Cascadia Mono, Consolas" Foreground="#F7F8F8"/></Border>
+                                    <TextBlock Text="Quick draft" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource Keycap}"><TextBlock x:Name="CardPttKeycap" Text="Hold Right Alt" FontSize="11" FontFamily="Cascadia Mono, Consolas" Foreground="#F7F8F8"/></Border>
+                                    <TextBlock Text="Voice dictation" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </WrapPanel>
                         </Border>
@@ -637,6 +655,20 @@
                         <!-- Hidden compatibility bindings kept for clean state updates -->
                         <TextBlock x:Name="CardProviderDetail" Visibility="Collapsed"/>
                         <TextBlock x:Name="CardTargetDetail" Visibility="Collapsed"/>
+                    </StackPanel>
+
+                    <!-- ==================== PAGE 1B: HISTORY ==================== -->
+                    <StackPanel x:Name="PageHistory" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Recent rewrites and commands saved locally on your device. Click any item to copy or reopen in Workbench."
+                                       FontSize="12.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Clear History" Click="ClearHistory_Click" Margin="12,0,0,0"/>
+                        </Grid>
+                        <StackPanel x:Name="HistoryListPanel"/>
                     </StackPanel>
 
                     <!-- ==================== PAGE 2: WRITING MODES ==================== -->
@@ -747,8 +779,20 @@
 
                         <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="Local Model (OpenAI-Compatible)" FontSize="14" FontWeight="SemiBold"/>
-                                <TextBlock Text="Works with vLLM, Ollama, LM Studio, or any local OpenAI-compatible chat completions endpoint." FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,14"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Local Model (OpenAI-Compatible)" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Works with llama.cpp, vLLM, Ollama, LM Studio, or any local chat completions server." FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <Button x:Name="BtnDiscoverLocal" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Detect Local Models" Click="DiscoverLocalModels_Click"/>
+                                </Grid>
+
+                                <WrapPanel x:Name="DiscoveredModelsPanel" Margin="0,0,0,12" Visibility="Collapsed"/>
+                                <TextBlock x:Name="DiscoverStatusText" Margin="0,0,0,10" FontSize="11.5" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap"/>
 
                                 <TextBlock Text="ENDPOINT URL" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
                                 <TextBox x:Name="LocalUrlInput" Style="{StaticResource DarkTextBox}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Padding="10,8" Margin="0,0,0,12"/>
@@ -809,6 +853,77 @@
                                     <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="Save" Padding="14,7" Click="SaveGroqKey_Click"/>
                                     <Button Grid.Column="4" Style="{StaticResource SecondaryButton}" Content="Clear" Click="ClearGroqKey_Click"/>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Voice Dictation (Open-Source Local STT)" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Hold your push-to-talk key to speak, release to transcribe via whisper.cpp / faster-whisper, clean fillers &amp; self-corrections, and insert at cursor." FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Button x:Name="BtnDiscoverStt" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Detect Local STT" Click="DiscoverStt_Click" Margin="12,0,0,0" VerticalAlignment="Top"/>
+                                </Grid>
+
+                                <WrapPanel x:Name="DiscoveredSttPanel" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                <TextBlock x:Name="SttStatusText" Margin="0,0,0,10" FontSize="11.5" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="PUSH-TO-TALK HOLD KEY" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                <ComboBox x:Name="PttKeyCombo" Style="{StaticResource DarkComboBox}" Width="240" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                    <ComboBoxItem Content="Right Alt (Hold)" Tag="RightAlt"/>
+                                    <ComboBoxItem Content="Right Ctrl (Hold)" Tag="RightCtrl"/>
+                                    <ComboBoxItem Content="F10 (Hold)" Tag="F10"/>
+                                    <ComboBoxItem Content="Disabled" Tag="Disabled"/>
+                                </ComboBox>
+
+                                <TextBlock Text="LOCAL STT ENDPOINT URL (WHISPER.CPP / FASTER-WHISPER)" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="SttUrlInput" Style="{StaticResource DarkTextBox}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Padding="10,8" Margin="0,0,0,12"/>
+
+                                <TextBlock Text="STT MODEL NAME" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="SttModelInput" Style="{StaticResource DarkTextBox}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Padding="10,8" Margin="0,0,0,14"/>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource PrimaryButton}" Content="Save Voice Settings" Click="SaveSttSettings_Click" Margin="0,0,8,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Personal Voice &amp; Context Profile" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock Text="Safetyper uses these details so emails, quick drafts, and rewrites match your personal style." FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,14"/>
+
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="YOUR NAME" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                        <TextBox x:Name="VoiceNameInput" Style="{StaticResource DarkTextBox}" FontSize="12.5" Padding="10,8"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="ROLE / COMPANY" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                        <TextBox x:Name="VoiceRoleInput" Style="{StaticResource DarkTextBox}" FontSize="12.5" Padding="10,8"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="PREFERRED EMAIL SIGN-OFF" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="VoiceSignOffInput" Style="{StaticResource DarkTextBox}" FontSize="12.5" Padding="10,8" Margin="0,0,0,12"/>
+
+                                <TextBlock Text="STYLE RULES (E.G. KEEP REPLIES SHORT, USE IST TIMES)" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="VoiceRulesInput" Style="{StaticResource DarkTextBox}" FontSize="12.5" Padding="10,8" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Margin="0,0,0,14"/>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource PrimaryButton}" Content="Save Voice Profile" Click="SaveVoiceProfile_Click" Margin="0,0,12,0"/>
+                                    <TextBlock x:Name="VoiceStatusText" FontSize="11.5" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 

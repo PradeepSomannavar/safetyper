@@ -120,6 +120,11 @@ internal static partial class RewritePolicy
             before[index + 1] == after[index] && before.AsSpan(index + 2).SequenceEqual(after.AsSpan(index + 2));
     }
 
+    [GeneratedRegex(@"\b(?:actually|wait\s+no|no\s+wait|no\s+actually|make\s+it|i\s+mean|instead)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SelfCorrectionMarker();
+
+    internal static bool HasSelfCorrection(string text) => SelfCorrectionMarker().IsMatch(text);
+
     private static IEnumerable<string> ProtectedStrictLiterals(string line) =>
         StrictLiterals().Matches(line).Select(match => match.Value.TrimEnd('.', ',', ';', '!', '?', ')'));
 
@@ -134,6 +139,9 @@ internal static partial class RewritePolicy
             if (!strictActual.Any(actual => string.Equals(actual, token, comparison)))
                 return false;
         }
+
+        if (SelfCorrectionMarker().IsMatch(original))
+            return true;
 
         var normalizedCandidate = Spaces().Replace(candidate, " ");
         foreach (Match number in SignificantNumbers().Matches(original))

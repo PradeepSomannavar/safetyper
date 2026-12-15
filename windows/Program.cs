@@ -93,18 +93,28 @@ internal sealed class CorrectionContext : IDisposable
     }
 
     private readonly RewriteClient client;
+    private readonly SttClient sttClient;
+    private readonly VoiceRecorder recorder = new();
+    private readonly VoiceStatusPill voicePill = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 120 };
     private readonly Hotkey hotkey;
     private readonly Hotkey selectionHotkey;
     private readonly Hotkey commandHotkey;
+    private readonly Hotkey quickDraftHotkey;
     private readonly CommandPalette palette;
+    private readonly QuickDraftBar quickDraftBar;
     private readonly SuggestionCard card;
     private readonly SuggestionKeys keys;
     private readonly WritingModes modes;
     private readonly ProviderSettings providerSettings;
+    private readonly VoiceProfileStore voiceProfile;
+    private readonly RewriteHistory history;
     private readonly WritingTargetReader targetReader = new();
     private WritingTarget? lastTarget;
     private Field? previous;
+    private Field? quickDraftField;
+    private WritingTarget? dictationTarget;
+    private bool dictating;
     private Suggestion? suggestion;
     private EmailOffer? emailOffer;
     private CommandTarget? commandTarget;
@@ -128,9 +138,12 @@ internal sealed class CorrectionContext : IDisposable
     public WritingTarget? LastTarget => lastTarget;
     public WritingModes Modes => modes;
     public ProviderSettings ProviderSettings => providerSettings;
+    public VoiceProfileStore VoiceProfile => voiceProfile;
+    public RewriteHistory History => history;
     public RewriteClient Client => client;
     public bool SelectionHotkeyRegistered => selectionHotkey.Registered;
     public bool CommandHotkeyRegistered => commandHotkey.Registered;
+    public bool QuickDraftHotkeyRegistered => quickDraftHotkey.Registered;
     public bool ApplyHotkeyRegistered => hotkey.Registered;
     public RewriteProvider ActiveProvider => lastTarget is { } target ? ProviderFor(target) : client.ResolveProvider(modes.Provider);
 
@@ -140,21 +153,36 @@ internal sealed class CorrectionContext : IDisposable
         var settingsPath = Environment.GetEnvironmentVariable("SAFETYPER_WRITING_MODES_PATH") ??
             Path.Combine(appDir, "writing-modes.json");
         var providerPath = Path.Combine(appDir, "provider-settings.json");
+        var voicePath = Path.Combine(appDir, "voice-profile.json");
+        var historyPath = Path.Combine(appDir, "history.json");
 
         modes = new WritingModes(settingsPath);
         providerSettings = new ProviderSettings(providerPath);
+        voiceProfile = new VoiceProfileStore(voicePath);
+        history = new RewriteHistory(historyPath);
         client = new RewriteClient(
             providerSettings.EffectiveGroqKey,
             providerSettings.EffectiveGeminiKey,
             localUrl: providerSettings.LocalUrl,
             localModel: providerSettings.LocalModel);
+        sttClient = new SttClient(providerSettings.SttUrl, providerSettings.SttModel);
 
         hotkey = new Hotkey(Keys.G, Apply);
         selectionHotkey = new Hotkey(Keys.F8, RewriteSelection, withAlt: false);
         commandHotkey = new Hotkey(Keys.F9, OpenCommandMenu, withAlt: false);
+        quickDraftHotkey = new Hotkey(Keys.Space, OpenQuickDraftBar, withAlt: false);
         card = new SuggestionCard(ClickSuggestion);
+        _ = card.Handle;
         palette = new CommandPalette(ChooseCommand);
-        keys = new SuggestionKeys(card, Apply, DismissSuggestion, UndoFallback, ObserveUndo);
+        quickDraftBar = new QuickDraftBar(SubmitQuickDraft, () => quickDraftField = null);
+        keys = new SuggestionKeys(card, Apply, DismissSuggestion, UndoFallback, ObserveUndo,
+            StartDictation, StopAndProcessDictation);
+        keys.SetPushToTalkKey(providerSettings.PushToTalkKey);
+        recorder.LevelChanged += level =>
+        {
+            if (card.IsHandleCreated)
+                card.BeginInvoke(() => voicePill.UpdateLevel(level));
+        };
 
         timer.Tick += Tick;
         timer.Start();
@@ -193,14 +221,153 @@ internal sealed class CorrectionContext : IDisposable
     }
 
     public Task<string?> RunScratchpadRewriteAsync(string text, CancellationToken token) =>
-        client.Rewrite(text, token, selection: true, dictionary: modes.Dictionary, provider: modes.Provider);
+        client.Rewrite(text, token, selection: true, dictionary: modes.Dictionary, provider: modes.Provider,
+            tone: TonePreference.Balanced, voice: voiceProfile.Current);
 
     public Task<string?> RunScratchpadCommandAsync(WritingCommand command, string text, CancellationToken token) =>
-        client.RunCommand(command, text, modes.Provider, modes.Dictionary, token);
+        client.RunCommand(command, text, modes.Provider, modes.Dictionary, token,
+            tone: TonePreference.Balanced, voice: voiceProfile.Current);
+
+    public Task<string?> RunScratchpadDictationCleanupAsync(string rawTranscript, CancellationToken token) =>
+        client.CleanDictationAsync(rawTranscript, TonePreference.Balanced, voiceProfile.Current,
+            modes.Provider, modes.Dictionary, token);
+
+    public void ApplySttSettings()
+    {
+        sttClient.Configure(providerSettings.SttUrl, providerSettings.SttModel);
+        keys.SetPushToTalkKey(providerSettings.PushToTalkKey);
+        StateChanged?.Invoke();
+    }
+
+    public Task<IReadOnlyList<DiscoveredSttServer>> DiscoverSttServersAsync(CancellationToken token) =>
+        sttClient.DiscoverAsync(token);
+
+    private void StartDictation()
+    {
+        if (!enabled || dictating || applying)
+            return;
+
+        InvalidateSuggestion();
+        dictationTarget = ReadTarget();
+        if (!recorder.Start(out var error))
+        {
+            Show(error ?? "Could not start microphone recording.");
+            return;
+        }
+        dictating = true;
+        voicePill.ShowStatus("Listening…", 0.3f);
+    }
+
+    private async void StopAndProcessDictation()
+    {
+        if (!dictating)
+            return;
+        dictating = false;
+
+        var wav = recorder.StopAndGetWav();
+        if (wav.Length == 0)
+        {
+            voicePill.Hide();
+            return;
+        }
+
+        var target = dictationTarget;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        voicePill.ShowStatus("Transcribing…", 0.15f);
+
+        using var operation = new CancellationTokenSource();
+        request = operation;
+        try
+        {
+            var raw = await sttClient.TranscribeAsync(wav, operation.Token);
+            if (operation.IsCancellationRequested)
+                return;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                voicePill.Hide();
+                return;
+            }
+
+            voicePill.ShowStatus("Cleaning up…", 0.2f);
+            var provider = target is { } t ? ProviderFor(t) : client.ResolveProvider(modes.Provider);
+            var tone = modes.EffectiveTone(target);
+            string finalText;
+            try
+            {
+                finalText = await client.CleanDictationAsync(raw, tone, voiceProfile.Current,
+                    provider, modes.Dictionary, operation.Token) ?? raw;
+            }
+            catch
+            {
+                finalText = raw;
+            }
+
+            voicePill.Hide();
+            sw.Stop();
+            if (string.IsNullOrWhiteSpace(finalText))
+                return;
+
+            applying = true;
+            try
+            {
+                if (target is { } dest && GetForegroundWindow() != dest.Window)
+                {
+                    SetForegroundWindow(dest.Window);
+                    await Task.Delay(60);
+                }
+                TextRangeEdit.InsertAtCaretViaClipboard(finalText);
+                var source = target is { } src ? (src.Site is { } s ? $"{src.App} · {s}" : src.App) : "Voice Dictation";
+                RecordHistory(source, "Voice dictation", provider.ToString(), sw.ElapsedMilliseconds, raw, finalText);
+            }
+            finally
+            {
+                previous = ReadField();
+                applying = false;
+            }
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            voicePill.Hide();
+        }
+        catch (Exception ex)
+        {
+            voicePill.Hide();
+            System.Diagnostics.Debug.WriteLine(ex);
+            Show($"Voice dictation failed: {ex.Message} (Check local STT server in Settings)");
+        }
+        finally
+        {
+            if (ReferenceEquals(request, operation))
+                request = null;
+        }
+    }
+
+    public void SaveVoiceProfile(VoiceProfileData data)
+    {
+        voiceProfile.Save(data);
+        StateChanged?.Invoke();
+    }
 
     public Task<(bool Success, string Detail, long ElapsedMs)> TestProviderAsync(
         RewriteProvider provider, CancellationToken token) =>
         client.TestConnectionAsync(provider, token);
+
+    public Task<IReadOnlyList<DiscoveredLocalModel>> DiscoverLocalModelsAsync(CancellationToken token) =>
+        client.DiscoverLocalModelsAsync(token);
+
+    public void RecordHistory(string source, string action, string provider, long elapsedMs, string original, string rewritten)
+    {
+        if (string.IsNullOrWhiteSpace(rewritten))
+            return;
+        history.Add(new RewriteHistoryEntry(DateTimeOffset.Now, source, action, provider, elapsedMs, original, rewritten));
+        StateChanged?.Invoke();
+    }
+
+    public void ClearHistory()
+    {
+        history.Clear();
+        StateChanged?.Invoke();
+    }
 
     private RewriteProvider ProviderFor(WritingTarget target) =>
         client.ResolveProvider(modes.RequiresLocal(target) ? RewriteProvider.Local : modes.Provider);
@@ -344,7 +511,9 @@ internal sealed class CorrectionContext : IDisposable
         try
         {
             var provider = ProviderFor(target.Field.Target);
-            var result = await client.RunCommand(command, target.Text, provider, modes.Dictionary, operation.Token);
+            var tone = modes.EffectiveTone(target.Field.Target);
+            var result = await client.RunCommand(command, target.Text, provider, modes.Dictionary, operation.Token,
+                tone: tone, voice: voiceProfile.Current);
             if (operation.IsCancellationRequested || !IsCurrentCommand(target, ReadField()))
                 return;
             if (result is null)
@@ -370,6 +539,86 @@ internal sealed class CorrectionContext : IDisposable
         {
             System.Diagnostics.Debug.WriteLine(ex);
             Show("Safetyper couldn't complete the writing command.");
+        }
+        finally
+        {
+            if (ReferenceEquals(request, operation))
+                request = null;
+        }
+    }
+
+    private void OpenQuickDraftBar()
+    {
+        if (quickDraftBar.Visible)
+        {
+            quickDraftBar.Hide();
+            quickDraftField = null;
+            return;
+        }
+        if (!enabled || applying)
+            return;
+        if (ReadField() is not { } field)
+        {
+            Show("Click inside a text box first, then press Ctrl+Shift+Space.");
+            return;
+        }
+        var anchor = CaretAnchor.Get(field.Element, field.Window);
+        if (anchor.IsEmpty)
+            return;
+
+        InvalidateSuggestion();
+        quickDraftField = field;
+        var tone = modes.EffectiveTone(field.Target);
+        var label = field.Target.Site is { } s ? $"{field.Target.App} ({s}) · {tone} tone" : $"{field.Target.App} · {tone} tone";
+        quickDraftBar.OpenAt(anchor, label);
+    }
+
+    private async void SubmitQuickDraft(string instruction)
+    {
+        var field = quickDraftField;
+        quickDraftField = null;
+        if (field is null)
+            return;
+
+        SetForegroundWindow(field.Window);
+        await Task.Delay(80);
+
+        using var operation = new CancellationTokenSource();
+        request = operation;
+        try
+        {
+            var provider = ProviderFor(field.Target);
+            var tone = modes.EffectiveTone(field.Target);
+            var result = await client.QuickDraftAsync(instruction, field.Text, tone, voiceProfile.Current,
+                provider, modes.Dictionary, operation.Token);
+            if (operation.IsCancellationRequested)
+                return;
+            if (string.IsNullOrWhiteSpace(result))
+            {
+                Show("Safetyper couldn't generate a draft for that instruction.");
+                return;
+            }
+
+            var current = ReadField() ?? field;
+            var anchor = CaretAnchor.Get(current.Element, current.Window);
+            if (!anchor.IsEmpty)
+            {
+                if (!card.Render(anchor, result, requireFullText: true))
+                {
+                    System.Windows.Forms.Clipboard.SetText(result);
+                    Show("Draft was too long for the preview card—copied it to your clipboard.");
+                    return;
+                }
+                previous = current;
+                suggestion = new Suggestion(current, 0, current.Text, result, IsSelection: false, IsCommand: true);
+                keys.Arm(current.Window);
+            }
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            Show("Safetyper couldn't generate the quick draft.");
         }
         finally
         {
@@ -424,7 +673,9 @@ internal sealed class CorrectionContext : IDisposable
             }
             else
             {
-                corrected = await client.Rewrite(original, operation.Token, isSelection, context, modes.Dictionary, provider);
+                var tone = modes.EffectiveTone(field.Target);
+                corrected = await client.Rewrite(original, operation.Token, isSelection, context, modes.Dictionary, provider,
+                    tone: tone, voice: voiceProfile.Current);
             }
             if (operation.IsCancellationRequested)
                 return;
@@ -556,7 +807,12 @@ internal sealed class CorrectionContext : IDisposable
         try
         {
             if (await ApplyCorrection(candidate))
+            {
                 recentlyApplied = candidate;
+                var label = candidate.IsCommand ? "Command" : candidate.IsSelection ? "Selection rewrite" : "Live rewrite";
+                var source = candidate.Field.Target.Site is { } s ? $"{candidate.Field.Target.App} · {s}" : candidate.Field.Target.App;
+                RecordHistory(source, label, ProviderFor(candidate.Field.Target).ToString(), 0, candidate.Original, candidate.Corrected);
+            }
         }
         finally
         {
@@ -824,18 +1080,27 @@ internal sealed class CorrectionContext : IDisposable
     {
         timer.Stop();
         timer.Dispose();
+        recorder.Dispose();
+        voicePill.Dispose();
+        sttClient.Dispose();
         keys.Dispose();
         card.Dispose();
         palette.Dispose();
+        quickDraftBar.Dispose();
         request?.Cancel();
         client.Dispose();
         hotkey.Dispose();
         selectionHotkey.Dispose();
         commandHotkey.Dispose();
+        quickDraftHotkey.Dispose();
     }
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);

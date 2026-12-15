@@ -79,6 +79,34 @@ internal sealed class WritingModes
     public WritingMode GetRule(bool site, string key) =>
         (site ? rules.Sites : rules.Apps).GetValueOrDefault(key, WritingMode.Live);
 
+    public TonePreference GetTone(bool site, string key)
+    {
+        var map = site ? rules.SiteTones : rules.AppTones;
+        return map is not null && map.TryGetValue(key, out var tone) ? tone : TonePreference.Auto;
+    }
+
+    public TonePreference EffectiveTone(WritingTarget? target)
+    {
+        if (target is not { } scope)
+            return TonePreference.Balanced;
+        var configured = scope.Site is { } site && GetTone(true, site) is var siteTone && siteTone != TonePreference.Auto
+            ? siteTone
+            : GetTone(false, scope.App);
+        return VoiceProfileStore.ResolveTone(scope, configured);
+    }
+
+    public void SetTone(bool site, string key, TonePreference tone)
+    {
+        var appTones = new Dictionary<string, TonePreference>(rules.AppTones ?? new());
+        var siteTones = new Dictionary<string, TonePreference>(rules.SiteTones ?? new());
+        var entries = site ? siteTones : appTones;
+        if (tone == TonePreference.Auto)
+            entries.Remove(key);
+        else
+            entries[key] = tone;
+        Save(rules with { AppTones = appTones, SiteTones = siteTones });
+    }
+
     public WritingMode Effective(WritingTarget target)
     {
         if (Unavailable)
@@ -133,5 +161,7 @@ internal sealed class WritingModes
         public RewriteProvider Provider { get; init; }
         public SuggestionTiming Timing { get; init; }
         public bool EmailActionsEnabled { get; init; }
+        public Dictionary<string, TonePreference>? AppTones { get; init; }
+        public Dictionary<string, TonePreference>? SiteTones { get; init; }
     }
 }

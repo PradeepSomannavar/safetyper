@@ -28,6 +28,8 @@ internal sealed class CommandPalette : Form
         foreach (var (command, title, caption) in new[]
         {
             (WritingCommand.Polish, "Polish message", "Make the wording clearer and more natural"),
+            (WritingCommand.MakeConcise, "Make concise", "Tighten wordy text while keeping every fact"),
+            (WritingCommand.MakeProfessional, "More professional", "Elevate casual drafts into polished workplace prose"),
             (WritingCommand.DraftEmail, "Draft email", "Write an email body from your notes"),
             (WritingCommand.ImprovePrompt, "Improve AI prompt", "Clarify the request and keep its constraints"),
             (WritingCommand.OrganizeNotes, "Organize notes", "Group notes into readable bullets"),

@@ -79,6 +79,7 @@ public partial class MainWindow : Window
     // ==================== NAVIGATION ====================
 
     private void NavHome_Click(object sender, RoutedEventArgs e) => SelectPage(PageHome, NavHome, "Workbench");
+    private void NavHistory_Click(object sender, RoutedEventArgs e) => SelectPage(PageHistory, NavHistory, "History");
     private void NavModes_Click(object sender, RoutedEventArgs e) => SelectPage(PageModes, NavModes, "Writing Modes");
     private void NavDictionary_Click(object sender, RoutedEventArgs e) => SelectPage(PageDictionary, NavDictionary, "Dictionary");
     private void NavSettings_Click(object sender, RoutedEventArgs e) => SelectPage(PageSettings, NavSettings, "Settings");
@@ -87,11 +88,12 @@ public partial class MainWindow : Window
     {
         TopBarTitle.Text = title;
         PageHome.Visibility = ReferenceEquals(activePage, PageHome) ? Visibility.Visible : Visibility.Collapsed;
+        PageHistory.Visibility = ReferenceEquals(activePage, PageHistory) ? Visibility.Visible : Visibility.Collapsed;
         PageModes.Visibility = ReferenceEquals(activePage, PageModes) ? Visibility.Visible : Visibility.Collapsed;
         PageDictionary.Visibility = ReferenceEquals(activePage, PageDictionary) ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = ReferenceEquals(activePage, PageSettings) ? Visibility.Visible : Visibility.Collapsed;
 
-        foreach (var button in new[] { NavHome, NavModes, NavDictionary, NavSettings })
+        foreach (var button in new[] { NavHome, NavHistory, NavModes, NavDictionary, NavSettings })
         {
             var selected = ReferenceEquals(button, activeButton);
             button.Background = selected ? BrandTintBrush : System.Windows.Media.Brushes.Transparent;
@@ -167,12 +169,43 @@ public partial class MainWindow : Window
                 LocalUrlInput.Text = engine.ProviderSettings.LocalUrl;
             if (!LocalModelInput.IsFocused)
                 LocalModelInput.Text = engine.ProviderSettings.LocalModel;
+            if (!SttUrlInput.IsFocused)
+                SttUrlInput.Text = engine.ProviderSettings.SttUrl;
+            if (!SttModelInput.IsFocused)
+                SttModelInput.Text = engine.ProviderSettings.SttModel;
+
+            var ptt = engine.ProviderSettings.PushToTalkKey;
+            PttKeyCombo.SelectedIndex = ptt switch
+            {
+                "RightCtrl" => 1,
+                "F10" => 2,
+                "Disabled" => 3,
+                _ => 0,
+            };
+            CardPttKeycap.Text = ptt switch
+            {
+                "RightCtrl" => "Hold Right Ctrl",
+                "F10" => "Hold F10",
+                "Disabled" => "Voice Off",
+                _ => "Hold Right Alt",
+            };
+
+            var voice = engine.VoiceProfile.Current;
+            if (!VoiceNameInput.IsFocused)
+                VoiceNameInput.Text = voice.Name;
+            if (!VoiceRoleInput.IsFocused)
+                VoiceRoleInput.Text = voice.Role;
+            if (!VoiceSignOffInput.IsFocused)
+                VoiceSignOffInput.Text = voice.SignOff;
+            if (!VoiceRulesInput.IsFocused)
+                VoiceRulesInput.Text = voice.StyleRules;
 
             GeminiKeyStatus.Text = engine.ProviderSettings.GeminiKeySource;
             GeminiKeyStatus.Foreground = engine.Client.CanUse(RewriteProvider.Gemini) ? BrandBrush : TextMutedBrush;
             GroqKeyStatus.Text = engine.ProviderSettings.GroqKeySource;
             GroqKeyStatus.Foreground = engine.Client.CanUse(RewriteProvider.Groq) ? BrandBrush : TextMutedBrush;
 
+            RebuildHistoryList();
             RebuildRulesList();
             RebuildDictionaryChips();
         }
@@ -190,6 +223,12 @@ public partial class MainWindow : Window
     private void ScratchPolish_Click(object sender, RoutedEventArgs e) =>
         RunScratchpadAsync("Polished message", (text, ct) => engine.RunScratchpadCommandAsync(WritingCommand.Polish, text, ct));
 
+    private void ScratchConcise_Click(object sender, RoutedEventArgs e) =>
+        RunScratchpadAsync("Concise rewrite", (text, ct) => engine.RunScratchpadCommandAsync(WritingCommand.MakeConcise, text, ct));
+
+    private void ScratchProfessional_Click(object sender, RoutedEventArgs e) =>
+        RunScratchpadAsync("Professional rewrite", (text, ct) => engine.RunScratchpadCommandAsync(WritingCommand.MakeProfessional, text, ct));
+
     private void ScratchEmail_Click(object sender, RoutedEventArgs e) =>
         RunScratchpadAsync("Email draft", (text, ct) => engine.RunScratchpadCommandAsync(WritingCommand.DraftEmail, text, ct));
 
@@ -198,6 +237,9 @@ public partial class MainWindow : Window
 
     private void ScratchNotes_Click(object sender, RoutedEventArgs e) =>
         RunScratchpadAsync("Organized notes", (text, ct) => engine.RunScratchpadCommandAsync(WritingCommand.OrganizeNotes, text, ct));
+
+    private void ScratchDictation_Click(object sender, RoutedEventArgs e) =>
+        RunScratchpadAsync("Cleaned dictation", (text, ct) => engine.RunScratchpadDictationCleanupAsync(text, ct));
 
     private void ScratchClear_Click(object sender, RoutedEventArgs e)
     {
@@ -262,6 +304,7 @@ public partial class MainWindow : Window
                 ScratchpadOutput.Text = result;
                 ScratchpadResultCard.Visibility = Visibility.Visible;
                 ScratchpadStatusText.Text = "Done";
+                engine.RecordHistory("Workbench", title, engine.ActiveProvider.ToString(), sw.ElapsedMilliseconds, input, result);
             }
         }
         catch (OperationCanceledException)
@@ -284,9 +327,127 @@ public partial class MainWindow : Window
     {
         BtnScratchRewrite.IsEnabled = !busy;
         BtnScratchPolish.IsEnabled = !busy;
+        BtnScratchConcise.IsEnabled = !busy;
+        BtnScratchProfessional.IsEnabled = !busy;
         BtnScratchEmail.IsEnabled = !busy;
         BtnScratchPrompt.IsEnabled = !busy;
         BtnScratchNotes.IsEnabled = !busy;
+        BtnScratchDictation.IsEnabled = !busy;
+    }
+
+    // ==================== HISTORY ====================
+
+    private void ClearHistory_Click(object sender, RoutedEventArgs e) =>
+        engine.ClearHistory();
+
+    private void RebuildHistoryList()
+    {
+        HistoryListPanel.Children.Clear();
+        var items = engine.History.Entries;
+        if (items.Count == 0)
+        {
+            HistoryListPanel.Children.Add(new Border
+            {
+                Style = (Style)FindResource("Card"),
+                Child = new TextBlock
+                {
+                    Text = "No rewrites recorded yet. Accept a live suggestion or run a command in Workbench to see it here.",
+                    FontSize = 13,
+                    Foreground = TextMutedBrush,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            });
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            var card = new Border
+            {
+                Style = (Style)FindResource("Card"),
+                Padding = new Thickness(16),
+                Margin = new Thickness(0, 0, 0, 10),
+            };
+
+            var stack = new StackPanel();
+            var header = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var meta = item.ElapsedMs > 0
+                ? $"{item.Action} · {item.Source} · {item.Provider} · {item.ElapsedMs} ms · {item.Timestamp.LocalDateTime:HH:mm}"
+                : $"{item.Action} · {item.Source} · {item.Provider} · {item.Timestamp.LocalDateTime:HH:mm}";
+            var metaBlock = new TextBlock
+            {
+                Text = meta,
+                FontSize = 11,
+                FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
+                Foreground = TextMutedBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            Grid.SetColumn(metaBlock, 0);
+            header.Children.Add(metaBlock);
+
+            var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            var captured = item;
+            var copyBtn = new System.Windows.Controls.Button
+            {
+                Content = "Copy",
+                Style = (Style)FindResource("SecondaryButton"),
+                Padding = new Thickness(9, 4, 9, 4),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            copyBtn.Click += (_, _) => System.Windows.Clipboard.SetText(captured.Rewritten);
+
+            var loadBtn = new System.Windows.Controls.Button
+            {
+                Content = "Load",
+                Style = (Style)FindResource("SecondaryButton"),
+                Padding = new Thickness(9, 4, 9, 4),
+                FontSize = 11.5,
+            };
+            loadBtn.Click += (_, _) =>
+            {
+                ScratchpadInput.Text = captured.Rewritten;
+                ScratchpadResultCard.Visibility = Visibility.Collapsed;
+                SelectPage(PageHome, NavHome, "Workbench");
+            };
+            actions.Children.Add(copyBtn);
+            actions.Children.Add(loadBtn);
+            Grid.SetColumn(actions, 1);
+            header.Children.Add(actions);
+            stack.Children.Add(header);
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = item.Original,
+                FontSize = 12,
+                Foreground = TextSecondaryBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8),
+            });
+
+            stack.Children.Add(new Border
+            {
+                Background = InputBrush,
+                BorderBrush = BorderBrushThin,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(11, 8, 11, 8),
+                Child = new TextBlock
+                {
+                    Text = item.Rewritten,
+                    FontSize = 13,
+                    Foreground = TextPrimaryBrush,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            });
+
+            card.Child = stack;
+            HistoryListPanel.Children.Add(card);
+        }
     }
 
     // ==================== WRITING MODES ====================
@@ -373,6 +534,7 @@ public partial class MainWindow : Window
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var badge = new Border
             {
@@ -444,6 +606,27 @@ public partial class MainWindow : Window
             Grid.SetColumn(modeBox, 3);
             grid.Children.Add(modeBox);
 
+            var toneBox = new System.Windows.Controls.ComboBox
+            {
+                Style = (Style)FindResource("DarkComboBox"),
+                Width = 118,
+                Margin = new Thickness(0, 0, 8, 0),
+                ToolTip = "App-Adaptive Tone override",
+            };
+            toneBox.Items.Add("Auto tone");
+            toneBox.Items.Add("Casual");
+            toneBox.Items.Add("Balanced");
+            toneBox.Items.Add("Professional");
+            toneBox.Items.Add("Prompt");
+            toneBox.SelectedIndex = (int)engine.Modes.GetTone(isSite, key);
+            toneBox.SelectionChanged += (_, _) =>
+            {
+                if (!refreshingUi && toneBox.SelectedIndex >= 0)
+                    engine.UpdateSettings(() => engine.Modes.SetTone(isSite, key, (TonePreference)toneBox.SelectedIndex));
+            };
+            Grid.SetColumn(toneBox, 4);
+            grid.Children.Add(toneBox);
+
             var removeBtn = new System.Windows.Controls.Button
             {
                 Content = "Remove",
@@ -454,10 +637,11 @@ public partial class MainWindow : Window
             removeBtn.Click += (_, _) => engine.UpdateSettings(() =>
             {
                 engine.Modes.SetRule(isSite, key, WritingMode.Live);
+                engine.Modes.SetTone(isSite, key, TonePreference.Auto);
                 if (isSite && engine.Modes.IsLocalOnly(key))
                     engine.Modes.SetLocalOnly(key, false);
             });
-            Grid.SetColumn(removeBtn, 4);
+            Grid.SetColumn(removeBtn, 5);
             grid.Children.Add(removeBtn);
 
             rowBorder.Child = grid;
@@ -605,6 +789,122 @@ public partial class MainWindow : Window
         {
             BtnTestProvider.IsEnabled = true;
         }
+    }
+
+    private async void DiscoverLocalModels_Click(object sender, RoutedEventArgs e)
+    {
+        BtnDiscoverLocal.IsEnabled = false;
+        DiscoverStatusText.Visibility = Visibility.Visible;
+        DiscoverStatusText.Text = "Scanning local ports (8081, 3002, 11434, 1234)...";
+        DiscoveredModelsPanel.Children.Clear();
+        DiscoveredModelsPanel.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            var found = await engine.DiscoverLocalModelsAsync(cts.Token);
+            if (found.Count == 0)
+            {
+                DiscoverStatusText.Text = "No running local OpenAI-compatible servers found on ports 8081, 3002, 11434, or 1234.";
+                return;
+            }
+
+            DiscoverStatusText.Text = $"Found {found.Count} local model(s) — click one to configure and switch to Local:";
+            DiscoveredModelsPanel.Visibility = Visibility.Visible;
+            foreach (var model in found)
+            {
+                var captured = model;
+                var btn = new System.Windows.Controls.Button
+                {
+                    Content = captured.ToString(),
+                    Style = (Style)FindResource("SecondaryButton"),
+                    Padding = new Thickness(10, 6, 10, 6),
+                    FontSize = 12,
+                    Margin = new Thickness(0, 0, 6, 6),
+                };
+                btn.Click += (_, _) =>
+                {
+                    LocalUrlInput.Text = captured.EndpointUrl;
+                    LocalModelInput.Text = captured.ModelId;
+                    engine.ProviderSettings.SaveLocal(captured.EndpointUrl, captured.ModelId);
+                    engine.ApplyProviderSettings();
+                    engine.UpdateSettings(() => engine.Modes.SetProvider(RewriteProvider.Local));
+                    DiscoverStatusText.Text = $"Switched to {captured.Label} ({captured.ModelId}).";
+                };
+                DiscoveredModelsPanel.Children.Add(btn);
+            }
+        }
+        finally
+        {
+            BtnDiscoverLocal.IsEnabled = true;
+        }
+    }
+
+    private async void DiscoverStt_Click(object sender, RoutedEventArgs e)
+    {
+        BtnDiscoverStt.IsEnabled = false;
+        SttStatusText.Visibility = Visibility.Visible;
+        SttStatusText.Text = "Scanning local STT ports (8082, 8000, 9000, 8080)...";
+        DiscoveredSttPanel.Children.Clear();
+        DiscoveredSttPanel.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            var found = await engine.DiscoverSttServersAsync(cts.Token);
+            if (found.Count == 0)
+            {
+                SttStatusText.Text = "No local STT server found. Start whisper-server (--port 8082) or faster-whisper-server (:8000).";
+                return;
+            }
+
+            SttStatusText.Text = $"Found {found.Count} local STT server(s) — click to use:";
+            DiscoveredSttPanel.Visibility = Visibility.Visible;
+            foreach (var server in found)
+            {
+                var captured = server;
+                var btn = new System.Windows.Controls.Button
+                {
+                    Content = captured.ToString(),
+                    Style = (Style)FindResource("SecondaryButton"),
+                    Padding = new Thickness(10, 6, 10, 6),
+                    FontSize = 12,
+                    Margin = new Thickness(0, 0, 6, 6),
+                };
+                btn.Click += (_, _) =>
+                {
+                    SttUrlInput.Text = captured.EndpointUrl;
+                    SttModelInput.Text = captured.Model;
+                    SaveSttSettings_Click(btn, new RoutedEventArgs());
+                };
+                DiscoveredSttPanel.Children.Add(btn);
+            }
+        }
+        finally
+        {
+            BtnDiscoverStt.IsEnabled = true;
+        }
+    }
+
+    private void SaveSttSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var tag = (PttKeyCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "RightAlt";
+        engine.ProviderSettings.SaveStt(SttUrlInput.Text, SttModelInput.Text, tag);
+        engine.ApplySttSettings();
+        SttStatusText.Visibility = Visibility.Visible;
+        SttStatusText.Text = $"Saved ✓ Hold {CardPttKeycap.Text.Replace("Hold ", "")} to dictate.";
+    }
+
+    private void SaveVoiceProfile_Click(object sender, RoutedEventArgs e)
+    {
+        engine.SaveVoiceProfile(new VoiceProfileData
+        {
+            Name = VoiceNameInput.Text.Trim(),
+            Role = VoiceRoleInput.Text.Trim(),
+            SignOff = VoiceSignOffInput.Text.Trim(),
+            StyleRules = VoiceRulesInput.Text.Trim(),
+        });
+        VoiceStatusText.Text = "Saved ✓";
     }
 
     private void SaveLocalSettings_Click(object sender, RoutedEventArgs e)

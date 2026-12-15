@@ -59,7 +59,13 @@ internal static class TextRangeEdit
         return sent;
     }
 
-    public static bool ReplaceAllViaClipboard(string replacement)
+    public static bool ReplaceAllViaClipboard(string replacement) =>
+        PasteViaClipboard(replacement, selectAllFirst: true);
+
+    public static bool InsertAtCaretViaClipboard(string text) =>
+        PasteViaClipboard(text, selectAllFirst: false);
+
+    private static bool PasteViaClipboard(string replacement, bool selectAllFirst)
     {
         string? previousClipboard = null;
         var hadText = false;
@@ -80,15 +86,19 @@ internal static class TextRangeEdit
         const ushort control = 0x11;
         const ushort a = 0x41;
         const ushort v = 0x56;
-        Input[] selectAll = [Input.VirtualKey(control, 0), Input.VirtualKey(a, 0),
-            Input.VirtualKey(a, 2), Input.VirtualKey(control, 2)];
-        Input[] paste = [Input.VirtualKey(control, 0), Input.VirtualKey(v, 0),
-            Input.VirtualKey(v, 2), Input.VirtualKey(control, 2)];
-
-        var ok = SendInput((uint)selectAll.Length, selectAll, Marshal.SizeOf<Input>()) != 0;
+        var ok = true;
+        if (selectAllFirst)
+        {
+            Input[] selectAll = [Input.VirtualKey(control, 0), Input.VirtualKey(a, 0),
+                Input.VirtualKey(a, 2), Input.VirtualKey(control, 2)];
+            ok = SendInput((uint)selectAll.Length, selectAll, Marshal.SizeOf<Input>()) != 0;
+            if (ok)
+                System.Threading.Thread.Sleep(25);
+        }
         if (ok)
         {
-            System.Threading.Thread.Sleep(25);
+            Input[] paste = [Input.VirtualKey(control, 0), Input.VirtualKey(v, 0),
+                Input.VirtualKey(v, 2), Input.VirtualKey(control, 2)];
             ok = SendInput((uint)paste.Length, paste, Marshal.SizeOf<Input>()) != 0;
         }
 

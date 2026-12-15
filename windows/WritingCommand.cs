@@ -2,15 +2,21 @@ using System.Text.Json;
 
 namespace Safetyper.Windows;
 
-internal enum WritingCommand { Polish, DraftEmail, ImprovePrompt, OrganizeNotes }
+internal enum WritingCommand { Polish, DraftEmail, ImprovePrompt, OrganizeNotes, MakeConcise, MakeProfessional }
 
 internal static class WritingCommands
 {
     public static string? ReadResult(string original, string response, IReadOnlyList<string> dictionary)
     {
         using var output = JsonDocument.Parse(response);
-        if (output.RootElement.ValueKind != JsonValueKind.Object ||
-            !output.RootElement.TryGetProperty("text", out var value) || value.ValueKind != JsonValueKind.String)
+        if (output.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        JsonElement value = default;
+        var hasText = output.RootElement.TryGetProperty("text", out value) ||
+            output.RootElement.TryGetProperty("rewrite", out value) ||
+            output.RootElement.TryGetProperty("result", out value) ||
+            output.RootElement.TryGetProperty("body", out value);
+        if (!hasText || value.ValueKind != JsonValueKind.String)
             return null;
         var text = value.GetString()!.Trim();
         if (text.Length == 0 || text.Length > 2400 || text.Contains("```", StringComparison.Ordinal) ||

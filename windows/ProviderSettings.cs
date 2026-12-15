@@ -33,6 +33,9 @@ internal sealed class ProviderSettings
 
     public string LocalUrl => string.IsNullOrWhiteSpace(data.LocalUrl) ? DefaultLocalUrl : data.LocalUrl.Trim();
     public string LocalModel => string.IsNullOrWhiteSpace(data.LocalModel) ? DefaultLocalModel : data.LocalModel.Trim();
+    public string SttUrl => string.IsNullOrWhiteSpace(data.SttUrl) ? SttClient.DefaultSttUrl : data.SttUrl.Trim();
+    public string SttModel => string.IsNullOrWhiteSpace(data.SttModel) ? SttClient.DefaultSttModel : data.SttModel.Trim();
+    public string PushToTalkKey => string.IsNullOrWhiteSpace(data.PushToTalkKey) ? "RightAlt" : data.PushToTalkKey.Trim();
 
     public string? SavedGeminiKey => Unprotect(data.GeminiKeyProtected);
     public string? SavedGroqKey => Unprotect(data.GroqKeyProtected);
@@ -53,6 +56,14 @@ internal sealed class ProviderSettings
         var normalizedUrl = NormalizeLocalUrl(url);
         var normalizedModel = string.IsNullOrWhiteSpace(model) ? DefaultLocalModel : model.Trim();
         Save(data with { LocalUrl = normalizedUrl, LocalModel = normalizedModel });
+    }
+
+    public void SaveStt(string url, string model, string pushToTalkKey)
+    {
+        var normalizedUrl = SttClient.NormalizeUrl(url);
+        var normalizedModel = string.IsNullOrWhiteSpace(model) ? SttClient.DefaultSttModel : model.Trim();
+        var key = string.IsNullOrWhiteSpace(pushToTalkKey) ? "RightAlt" : pushToTalkKey.Trim();
+        Save(data with { SttUrl = normalizedUrl, SttModel = normalizedModel, PushToTalkKey = key });
     }
 
     public void SaveGeminiKey(string? key) =>
@@ -184,6 +195,9 @@ internal sealed class ProviderSettings
         public string? LocalModel { get; init; }
         public string? GeminiKeyProtected { get; init; }
         public string? GroqKeyProtected { get; init; }
+        public string? SttUrl { get; init; }
+        public string? SttModel { get; init; }
+        public string? PushToTalkKey { get; init; }
     }
 }
 
