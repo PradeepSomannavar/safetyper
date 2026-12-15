@@ -69,6 +69,15 @@ pub fn default_models_root() -> PathBuf {
             return PathBuf::from(custom);
         }
     }
+    // Prefer a local `models/` directory next to safetyper-voice.exe when writable (avoids filling C:\).
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let candidate = dir.join("models");
+            if fs::create_dir_all(&candidate).is_ok() {
+                return candidate;
+            }
+        }
+    }
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         return PathBuf::from(local_app_data).join("Safetyper").join("models");
     }
