@@ -20,6 +20,9 @@ internal sealed class SuggestionKeys : IDisposable
     private readonly Action? pttCancel;
     private int pttVk = 0xA5; // VK_RMENU (Right Alt)
     private bool pttHeld;
+    private bool pttLocked;
+    private long lastPttDownAt;
+    private long lastPttTapReleaseAt;
     private IntPtr window;
     private IntPtr undoWindow;
     private IntPtr editorWindow;
@@ -40,7 +43,11 @@ internal sealed class SuggestionKeys : IDisposable
         hook = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0); // WH_KEYBOARD_LL
     }
 
-    public void ResetPushToTalk() => pttHeld = false;
+    public void ResetPushToTalk()
+    {
+        pttHeld = false;
+        pttLocked = false;
+    }
 
     public void SetPushToTalkKey(string keyName) => pttVk = keyName switch
     {
@@ -73,10 +80,11 @@ internal sealed class SuggestionKeys : IDisposable
         var kind = message.ToInt32();
         var key = Marshal.ReadInt32(data);
 
-        // Push-to-Talk hold key (press and hold to speak, stops on release; Esc cancels)
-        if (pttHeld && key == (int)Keys.Escape && (kind is KeyDown or SysKeyDown) && pttCancel is not null)
+        // Push-to-Talk hold key (press & hold to speak, release to stop; double-tap to lock hands-free; Esc cancels)
+        if ((pttHeld || pttLocked) && key == (int)Keys.Escape && (kind is KeyDown or SysKeyDown) && pttCancel is not null)
         {
             pttHeld = false;
+            pttLocked = false;
             if (dispatcher.IsHandleCreated)
                 dispatcher.BeginInvoke(pttCancel);
             return new IntPtr(1);
@@ -84,11 +92,24 @@ internal sealed class SuggestionKeys : IDisposable
 
         if (pttVk != 0 && key == pttVk && pttDown is not null && pttUp is not null)
         {
+            var now = Environment.TickCount64;
             if (kind is KeyDown or SysKeyDown)
             {
+                if (pttLocked && !pttHeld)
+                {
+                    // Single tap while hands-free locked -> stop & transcribe
+                    pttLocked = false;
+                    if (dispatcher.IsHandleCreated)
+                        dispatcher.BeginInvoke(pttUp);
+                    return new IntPtr(1);
+                }
                 if (!pttHeld && dispatcher.IsHandleCreated)
                 {
                     pttHeld = true;
+                    // Double-tap within 340ms locks hands-free mode
+                    if (now - lastPttTapReleaseAt <= 340)
+                        pttLocked = true;
+                    lastPttDownAt = now;
                     dispatcher.BeginInvoke(pttDown);
                 }
                 return new IntPtr(1);
@@ -98,6 +119,12 @@ internal sealed class SuggestionKeys : IDisposable
                 if (pttHeld && dispatcher.IsHandleCreated)
                 {
                     pttHeld = false;
+                    if (pttLocked)
+                        return new IntPtr(1); // stay listening hands-free until next tap or Esc
+
+                    var heldMs = now - lastPttDownAt;
+                    if (heldMs < 240)
+                        lastPttTapReleaseAt = now; // quick tap candidate for double-tap lock
                     dispatcher.BeginInvoke(pttUp);
                 }
                 return new IntPtr(1);

@@ -94,6 +94,7 @@ internal sealed class CorrectionContext : IDisposable
 
     private readonly RewriteClient client;
     private readonly SttClient sttClient;
+    private readonly VoiceSidecarManager voiceSidecar = new();
     private readonly VoiceRecorder recorder = new();
     private readonly VoiceStatusPill voicePill = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 120 };
@@ -192,6 +193,7 @@ internal sealed class CorrectionContext : IDisposable
 
         timer.Tick += Tick;
         timer.Start();
+        _ = voiceSidecar.EnsureStartedAsync(providerSettings.SttModel);
         if (startEnabled)
             SetEnabled(true);
     }
@@ -247,6 +249,26 @@ internal sealed class CorrectionContext : IDisposable
 
     public Task<IReadOnlyList<DiscoveredSttServer>> DiscoverSttServersAsync(CancellationToken token) =>
         sttClient.DiscoverAsync(token);
+
+    public async Task<VoiceEngineModelsResponse?> GetVoiceEngineModelsAsync(CancellationToken token)
+    {
+        await voiceSidecar.EnsureStartedAsync(providerSettings.SttModel);
+        return await sttClient.GetVoiceEngineModelsAsync(token);
+    }
+
+    public Task<bool> StartVoiceModelDownloadAsync(string modelId, CancellationToken token) =>
+        sttClient.StartModelDownloadAsync(modelId, token);
+
+    public async Task<(bool Ok, string Detail)> SelectVoiceModelAsync(string modelId, CancellationToken token)
+    {
+        var result = await sttClient.SelectModelAsync(modelId, token);
+        if (result.Ok)
+        {
+            providerSettings.SaveStt(providerSettings.SttUrl, modelId, providerSettings.PushToTalkKey);
+            ApplySttSettings();
+        }
+        return result;
+    }
 
     private void StartDictation()
     {
@@ -1172,6 +1194,7 @@ internal sealed class CorrectionContext : IDisposable
         timer.Stop();
         timer.Dispose();
         recorder.Dispose();
+        voiceSidecar.Dispose();
         voicePill.Dispose();
         sttClient.Dispose();
         keys.Dispose();

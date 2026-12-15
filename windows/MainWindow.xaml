@@ -864,14 +864,17 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Voice Dictation (Open-Source Local STT)" FontSize="14" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Hold your push-to-talk key to speak, release to transcribe via whisper.cpp / faster-whisper, clean fillers &amp; self-corrections, and insert at cursor." FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Voice Intelligence (Local Rust Engine + Open-Source STT)" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Hold Right Alt to dictate (or double-tap for hands-free). Powered by Safetyper's local Rust ONNX engine with instant filler cleanup and LLM self-correction." FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <Button x:Name="BtnDiscoverStt" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Detect Local STT" Click="DiscoverStt_Click" Margin="12,0,0,0" VerticalAlignment="Top"/>
+                                    <Button x:Name="BtnDiscoverStt" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Refresh Engine" Click="DiscoverStt_Click" Margin="12,0,0,0" VerticalAlignment="Top"/>
                                 </Grid>
 
                                 <WrapPanel x:Name="DiscoveredSttPanel" Margin="0,0,0,10" Visibility="Collapsed"/>
                                 <TextBlock x:Name="SttStatusText" Margin="0,0,0,10" FontSize="11.5" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="OPEN-SOURCE ONNX MODELS (DOWNLOADED ON DEMAND)" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,8"/>
+                                <StackPanel x:Name="VoiceModelsPanel" Margin="0,0,0,14"/>
 
                                 <TextBlock Text="PUSH-TO-TALK HOLD KEY" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6"/>
                                 <ComboBox x:Name="PttKeyCombo" Style="{StaticResource DarkComboBox}" Width="240" HorizontalAlignment="Left" Margin="0,0,0,12">

@@ -82,7 +82,11 @@ public partial class MainWindow : Window
     private void NavHistory_Click(object sender, RoutedEventArgs e) => SelectPage(PageHistory, NavHistory, "History");
     private void NavModes_Click(object sender, RoutedEventArgs e) => SelectPage(PageModes, NavModes, "Writing Modes");
     private void NavDictionary_Click(object sender, RoutedEventArgs e) => SelectPage(PageDictionary, NavDictionary, "Dictionary");
-    private void NavSettings_Click(object sender, RoutedEventArgs e) => SelectPage(PageSettings, NavSettings, "Settings");
+    private void NavSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SelectPage(PageSettings, NavSettings, "Settings");
+        _ = RefreshVoiceModelsAsync();
+    }
 
     private void SelectPage(UIElement activePage, System.Windows.Controls.Button activeButton, string title = "Workbench")
     {
@@ -844,21 +848,22 @@ public partial class MainWindow : Window
     {
         BtnDiscoverStt.IsEnabled = false;
         SttStatusText.Visibility = Visibility.Visible;
-        SttStatusText.Text = "Scanning local STT ports (8082, 8000, 9000, 8080)...";
+        SttStatusText.Text = "Connecting to local Rust voice engine & scanning STT ports...";
         DiscoveredSttPanel.Children.Clear();
         DiscoveredSttPanel.Visibility = Visibility.Collapsed;
 
         try
         {
+            await RefreshVoiceModelsAsync();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
             var found = await engine.DiscoverSttServersAsync(cts.Token);
             if (found.Count == 0)
             {
-                SttStatusText.Text = "No local STT server found. Start whisper-server (--port 8082) or faster-whisper-server (:8000).";
+                SttStatusText.Text = "No local STT server detected. Ensure safetyper-voice.exe is present or start whisper.cpp on :8082.";
                 return;
             }
 
-            SttStatusText.Text = $"Found {found.Count} local STT server(s) — click to use:";
+            SttStatusText.Text = $"Local STT active ({found.Count} endpoint(s) detected).";
             DiscoveredSttPanel.Visibility = Visibility.Visible;
             foreach (var server in found)
             {
@@ -883,6 +888,178 @@ public partial class MainWindow : Window
         finally
         {
             BtnDiscoverStt.IsEnabled = true;
+        }
+    }
+
+    private bool pollingVoiceDownloads;
+
+    private async Task RefreshVoiceModelsAsync()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        var catalog = await engine.GetVoiceEngineModelsAsync(cts.Token);
+        VoiceModelsPanel.Children.Clear();
+
+        if (catalog is null || catalog.Models.Count == 0)
+        {
+            VoiceModelsPanel.Children.Add(new TextBlock
+            {
+                Text = "Rust voice engine (safetyper-voice.exe) is starting or unavailable on :8082. Click Refresh Engine to retry.",
+                FontSize = 12,
+                Foreground = TextMutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            return;
+        }
+
+        var anyDownloading = false;
+        foreach (var model in catalog.Models)
+        {
+            var captured = model;
+            var isBusy = captured.Download is { Status: "downloading" or "extracting" };
+            if (isBusy)
+                anyDownloading = true;
+
+            var row = new Border
+            {
+                Background = InputBrush,
+                BorderBrush = captured.Active ? BrandBorderBrush : BorderBrushThin,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 8),
+            };
+
+            var stack = new StackPanel();
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var info = new StackPanel();
+            info.Children.Add(new TextBlock
+            {
+                Text = $"{captured.Name}  ·  {captured.SizeMb} MB",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = TextPrimaryBrush,
+            });
+            info.Children.Add(new TextBlock
+            {
+                Text = captured.Description,
+                FontSize = 11.5,
+                Foreground = TextSecondaryBrush,
+                Margin = new Thickness(0, 2, 12, 0),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            Grid.SetColumn(info, 0);
+            grid.Children.Add(info);
+
+            var actionBtn = new System.Windows.Controls.Button
+            {
+                Padding = new Thickness(12, 6, 12, 6),
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+
+            if (captured.Active)
+            {
+                actionBtn.Content = "Active ✓";
+                actionBtn.Style = (Style)FindResource("SecondaryButton");
+                actionBtn.IsEnabled = false;
+            }
+            else if (isBusy)
+            {
+                actionBtn.Content = captured.Download!.Status == "extracting"
+                    ? "Extracting..."
+                    : $"{captured.Download.Percent}%";
+                actionBtn.Style = (Style)FindResource("SecondaryButton");
+                actionBtn.IsEnabled = false;
+            }
+            else if (captured.Installed)
+            {
+                actionBtn.Content = "Use Model";
+                actionBtn.Style = (Style)FindResource("PrimaryButton");
+                actionBtn.Click += async (_, _) =>
+                {
+                    actionBtn.IsEnabled = false;
+                    actionBtn.Content = "Loading...";
+                    using var selCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                    var (ok, detail) = await engine.SelectVoiceModelAsync(captured.Id, selCts.Token);
+                    SttStatusText.Visibility = Visibility.Visible;
+                    SttStatusText.Text = ok ? $"Switched Rust voice engine to {captured.Name}." : $"Failed to load model: {detail}";
+                    await RefreshVoiceModelsAsync();
+                };
+            }
+            else
+            {
+                actionBtn.Content = "Download";
+                actionBtn.Style = (Style)FindResource("SecondaryButton");
+                actionBtn.Click += async (_, _) =>
+                {
+                    actionBtn.IsEnabled = false;
+                    actionBtn.Content = "Starting...";
+                    using var dlCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var started = await engine.StartVoiceModelDownloadAsync(captured.Id, dlCts.Token);
+                    if (started)
+                    {
+                        SttStatusText.Visibility = Visibility.Visible;
+                        SttStatusText.Text = $"Downloading {captured.Name} ({captured.SizeMb} MB)...";
+                        await RefreshVoiceModelsAsync();
+                    }
+                };
+            }
+
+            Grid.SetColumn(actionBtn, 1);
+            grid.Children.Add(actionBtn);
+            stack.Children.Add(grid);
+
+            if (isBusy && captured.Download is { } dl)
+            {
+                var barTrack = new Border
+                {
+                    Height = 4,
+                    CornerRadius = new CornerRadius(2),
+                    Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x20, 0x22, 0x29)),
+                    Margin = new Thickness(0, 8, 0, 0),
+                };
+                var pct = Math.Clamp(dl.Percent, 2, 100) / 100.0;
+                barTrack.Child = new Border
+                {
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    Width = 420 * pct,
+                    CornerRadius = new CornerRadius(2),
+                    Background = BrandBrush,
+                };
+                stack.Children.Add(barTrack);
+            }
+            else if (captured.Download is { Status: "error", Error: { Length: > 0 } err })
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"Download error: {err}",
+                    FontSize = 11,
+                    Foreground = DangerBrush,
+                    Margin = new Thickness(0, 6, 0, 0),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+
+            row.Child = stack;
+            VoiceModelsPanel.Children.Add(row);
+        }
+
+        if (anyDownloading && !pollingVoiceDownloads)
+        {
+            pollingVoiceDownloads = true;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1200);
+                pollingVoiceDownloads = false;
+                await Dispatcher.InvokeAsync(async () =>
+                {
+                    if (PageSettings.Visibility == Visibility.Visible)
+                        await RefreshVoiceModelsAsync();
+                });
+            });
         }
     }
 

@@ -29,3 +29,7 @@ web-ext.config.ts
 *.njsproj
 *.sln
 *.sw?
+
+# Rust voice engine build artifacts and downloaded runtime DLLs
+voice-engine/target/
+voice-engine/runtime/
