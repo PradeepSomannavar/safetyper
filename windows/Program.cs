@@ -729,12 +729,11 @@ internal sealed class CorrectionContext : IDisposable
 
     private bool CanOfferEmailAction(Field field)
     {
-        if (!modes.EmailActionsEnabled || field.Value is null || field.Target.Site != "mail.google.com")
+        if (!modes.EmailActionsEnabled || !string.Equals(field.Target.Site, "mail.google.com", StringComparison.OrdinalIgnoreCase))
             return false;
         try
         {
-            return EmailActions.CanAssess(field.Target.Site, field.Element.Current.Name, field.Text) &&
-                TextRangeEdit.IsPlainEmail(field.Element);
+            return EmailActions.CanAssess(field.Target.Site, field.Element.Current.Name, field.Text);
         }
         catch (Exception ex) when (IsAutomationError(ex))
         {
@@ -763,7 +762,7 @@ internal sealed class CorrectionContext : IDisposable
         {
             var provider = ProviderFor(offer.Field.Target);
             var generated = await client.GenerateEmail(offer.Field.Text, offer.Action, provider, modes.Dictionary,
-                operation.Token);
+                operation.Token, voiceProfile.Current);
             if (operation.IsCancellationRequested || !SameSnapshot(offer.Field, ReadField()))
                 return;
             if (generated is null || !CanOfferEmailAction(offer.Field))
@@ -771,15 +770,42 @@ internal sealed class CorrectionContext : IDisposable
                 Show("Safetyper couldn't write a draft that preserved your details.");
                 return;
             }
-            offer.Field.Value!.SetValue(generated);
-            var after = ReadField();
-            if (after is not null && SameField(offer.Field, after) &&
-                after.Text.ReplaceLineEndings("\n") == generated.ReplaceLineEndings("\n"))
+            var appliedDraft = false;
+            if (offer.Field.Value is not null)
             {
-                previous = after;
-                fallbackUndo = new Suggestion(after, 0, after.Text, offer.Field.Text);
-                keys.ArmUndo(after.Window);
-                MoveCaret(after, 0, after.Text);
+                try { offer.Field.Value.SetValue(generated); }
+                catch (Exception ex) when (IsAutomationError(ex)) { System.Diagnostics.Debug.WriteLine(ex); }
+                await Task.Delay(30);
+                var afterSet = ReadField();
+                if (afterSet is not null && SameField(offer.Field, afterSet) &&
+                    afterSet.Text.ReplaceLineEndings("\n").TrimEnd('\n') == generated.ReplaceLineEndings("\n").TrimEnd('\n'))
+                {
+                    appliedDraft = true;
+                    previous = afterSet;
+                    fallbackUndo = new Suggestion(afterSet, 0, afterSet.Text, offer.Field.Text);
+                    keys.ArmUndo(afterSet.Window);
+                    MoveCaret(afterSet, 0, afterSet.Text);
+                }
+            }
+            if (!appliedDraft && TextRangeEdit.ReplaceAllViaClipboard(generated))
+            {
+                for (var attempt = 0; attempt < 12; attempt++)
+                {
+                    await Task.Delay(25);
+                    var afterPaste = ReadField();
+                    if (afterPaste is not null && SameField(offer.Field, afterPaste) &&
+                        afterPaste.Text.ReplaceLineEndings("\n").TrimEnd('\n') == generated.ReplaceLineEndings("\n").TrimEnd('\n'))
+                    {
+                        appliedDraft = true;
+                        previous = afterPaste;
+                        break;
+                    }
+                }
+            }
+            if (appliedDraft)
+            {
+                RecordHistory("mail.google.com", offer.Action == EmailAction.Draft ? "Draft email" : "Finish email",
+                    provider.ToString(), 0, offer.Field.Text, generated);
                 return;
             }
             Show("Safetyper couldn't confirm the email draft in Gmail.");

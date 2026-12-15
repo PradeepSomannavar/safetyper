@@ -271,7 +271,7 @@ internal sealed class RewriteClient(
         {
             var body = await GenerateEmail(original, EmailAction.Draft, provider, dictionary, token, voice);
             return body is null ? null : WritingCommands.ReadResult(original, JsonSerializer.Serialize(new { text = body }),
-                dictionary);
+                dictionary, allowDroppedEmails: true);
         }
 
         var instruction = command switch

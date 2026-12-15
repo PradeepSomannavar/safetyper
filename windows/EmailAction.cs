@@ -9,7 +9,9 @@ internal readonly record struct EmailAdvice(EmailAction? Action, string? Rewrite
 internal static class EmailActions
 {
     public static bool CanAssess(string? site, string editorName, string body) =>
-        site == "mail.google.com" && editorName == "Message Body" && body.Trim().Length is >= 20 and <= 1200;
+        string.Equals(site, "mail.google.com", StringComparison.OrdinalIgnoreCase) &&
+        editorName.Contains("Message Body", StringComparison.OrdinalIgnoreCase) &&
+        body.Trim().Length is >= 12 and <= 1200;
 
     public static EmailAdvice ReadAdvice(string line, string response, IReadOnlyList<string> dictionary)
     {
@@ -43,8 +45,14 @@ internal static class EmailActions
         if (string.IsNullOrWhiteSpace(original))
             return null;
         using var output = JsonDocument.Parse(response);
-        if (output.RootElement.ValueKind != JsonValueKind.Object ||
-            !output.RootElement.TryGetProperty("body", out var value) || value.ValueKind != JsonValueKind.String)
+        if (output.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        JsonElement value = default;
+        var hasBody = output.RootElement.TryGetProperty("body", out value) ||
+            output.RootElement.TryGetProperty("text", out value) ||
+            output.RootElement.TryGetProperty("email", out value) ||
+            output.RootElement.TryGetProperty("draft", out value);
+        if (!hasBody || value.ValueKind != JsonValueKind.String)
             return null;
 
         var text = value.GetString()!.Trim();
@@ -68,7 +76,7 @@ internal static class EmailActions
         }
 
         var matches = ProtectedTerms.MatchEntries(original, dictionary);
-        return RewritePolicy.PreservesLiterals(original, text) &&
+        return RewritePolicy.PreservesLiterals(original, text, allowDroppedEmails: true) &&
             ProtectedTerms.Preserves(original, text, matches) ? text : null;
     }
 

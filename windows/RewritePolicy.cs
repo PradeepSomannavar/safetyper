@@ -128,12 +128,14 @@ internal static partial class RewritePolicy
     private static IEnumerable<string> ProtectedStrictLiterals(string line) =>
         StrictLiterals().Matches(line).Select(match => match.Value.TrimEnd('.', ',', ';', '!', '?', ')'));
 
-    internal static bool PreservesLiterals(string original, string candidate)
+    internal static bool PreservesLiterals(string original, string candidate, bool allowDroppedEmails = false)
     {
         var strictExpected = ProtectedStrictLiterals(original).ToArray();
         var strictActual = ProtectedStrictLiterals(candidate).ToArray();
         foreach (var token in strictExpected)
         {
+            if (allowDroppedEmails && token.Contains('@') && !token.StartsWith('@'))
+                continue;
             var exactCase = token.StartsWith("http", StringComparison.OrdinalIgnoreCase) || token.StartsWith('`');
             var comparison = exactCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             if (!strictActual.Any(actual => string.Equals(actual, token, comparison)))

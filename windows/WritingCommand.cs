@@ -6,7 +6,8 @@ internal enum WritingCommand { Polish, DraftEmail, ImprovePrompt, OrganizeNotes,
 
 internal static class WritingCommands
 {
-    public static string? ReadResult(string original, string response, IReadOnlyList<string> dictionary)
+    public static string? ReadResult(string original, string response, IReadOnlyList<string> dictionary,
+        bool allowDroppedEmails = false)
     {
         using var output = JsonDocument.Parse(response);
         if (output.RootElement.ValueKind != JsonValueKind.Object)
@@ -28,7 +29,7 @@ internal static class WritingCommands
             original.Contains('\r') ? "\r" : "\n";
         text = original[..left] + text.ReplaceLineEndings(ending) + original[right..];
         var terms = ProtectedTerms.MatchEntries(original, dictionary);
-        return text == original || !RewritePolicy.PreservesLiterals(original, text) ||
+        return text == original || !RewritePolicy.PreservesLiterals(original, text, allowDroppedEmails) ||
             !ProtectedTerms.Preserves(original, text, terms) ? null : text;
     }
 }
