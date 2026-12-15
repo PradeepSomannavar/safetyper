@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Type rough. Send sharp.</strong><br/>
-  A quiet, monochrome AI writing assistant for Windows—built for real-time rewrites, structured Gmail drafts, inline quick-drafting, and open-source voice dictation across every app you use.
+  A quiet, monochrome AI writing &amp; voice assistant for <strong>Windows</strong> and <strong>Android</strong>—built for real-time rewrites, structured Gmail drafts, inline quick-drafting, and local Rust ONNX voice dictation across every app you use.
 </p>
 
 <p align="center">
@@ -16,16 +16,17 @@
   <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest">
     <img src="https://img.shields.io/badge/release-v0.2.0-111215?style=flat-square&labelColor=08090A" alt="Release v0.2.0" />
   </a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-111215?style=flat-square&labelColor=08090A" alt="Windows 10/11 x64" />
-  <img src="https://img.shields.io/badge/runtime-.NET%208.0-111215?style=flat-square&labelColor=08090A" alt=".NET 8" />
-  <img src="https://img.shields.io/badge/providers-Local%20%7C%20Gemini%20%7C%20Groq-111215?style=flat-square&labelColor=08090A" alt="Providers" />
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-111215?style=flat-square&labelColor=08090A" alt="Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20APK-111215?style=flat-square&labelColor=08090A" alt="Android 8.0+ APK" />
+  <img src="https://img.shields.io/badge/voice-Rust%20%2B%20ONNX-111215?style=flat-square&labelColor=08090A" alt="Rust + ONNX Voice" />
 </p>
 
 <p align="center">
   <a href="https://safetyper.vercel.app"><strong>Visit Website</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest"><strong>Download Installer (.exe)</strong></a> &nbsp;·&nbsp;
-  <a href="windows/README.md"><strong>Windows App Docs</strong></a> &nbsp;·&nbsp;
-  <a href="PRIVACY_POLICY.md"><strong>Privacy</strong></a>
+  <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest"><strong>Windows Installer (.exe)</strong></a> &nbsp;·&nbsp;
+  <a href="https://safetyper.vercel.app/downloads/Safetyper-Android-0.2.0.apk"><strong>Android Keyboard (.apk)</strong></a> &nbsp;·&nbsp;
+  <a href="windows/README.md"><strong>Windows Docs</strong></a> &nbsp;·&nbsp;
+  <a href="android/README.md"><strong>Android Docs</strong></a>
 </p>
 
 ---
@@ -108,29 +109,39 @@ Safetyper is **local-first and bring-your-own-key**. Switch providers anytime in
 
 ---
 
-## Download & Install (Windows)
+## Download & Install
+
+### Windows (10 / 11 x64)
 
 1. Download **`Safetyper-Setup-0.2.0-win-x64.exe`** from [safetyper.vercel.app](https://safetyper.vercel.app) or the [Latest GitHub Release](https://github.com/PradeepSomannavar/safetyper/releases/latest) (SHA-256 checksum included).
 2. Run the per-user installer—the `.NET 8` runtime is bundled, running instances close automatically on upgrade, and Desktop & Start Menu shortcuts are created for you.
 3. Launch **Safetyper**, open **Settings**, and click **Detect Local Models** or enter your **Gemini / Groq** API key.
-4. Click **Test Connection** and start typing in any app.
+4. For instant local voice dictation, download **NVIDIA Parakeet TDT v3** or **Moonshine Tiny** directly in **Settings → Voice Intelligence** (powered by our bundled Rust `safetyper-voice.exe` sidecar).
 
-> All settings, Voice Profile, Personal Dictionary, Writing Modes, and Rewrite History are stored locally in `%LOCALAPPDATA%\Safetyper\` and preserved across upgrades.
+### Android (8.0+ · Native Monochrome Keyboard IME)
+
+1. Download **`Safetyper-Android-0.2.0.apk`** (`6.1 MB`) directly from [safetyper.vercel.app](https://safetyper.vercel.app/downloads/Safetyper-Android-0.2.0.apk) on your phone and tap to install.
+2. Open **Safetyper** → tap **Enable Keyboard** → switch on **Safetyper Keyboard** → tap **Switch Keyboard** and select it.
+3. Tap **Grant Mic Permission** and save your **Gemini**, **Groq**, or **Local LAN** (`llama-server`) settings (encrypted via Android Keystore).
+4. Open **WhatsApp, Gmail, Instagram, Slack, or any app**—use the monochrome keyboard toolbar (**Rewrite**, **Undo**, **Email**, **Tone**, and **Mic** with live 9-bar waveform + chimes).
+
+> All desktop settings, Voice Profile, Personal Dictionary, Writing Modes, and Rewrite History are stored locally in `%LOCALAPPDATA%\Safetyper\` and preserved across upgrades.
 
 ---
 
 ## Build from Source
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) on Windows 10 (build 19041+) or Windows 11.
-
 ```powershell
-# Run the Windows desktop app directly
+# Windows Desktop App (.NET 8 SDK)
 dotnet run --project windows/Safetyper.Windows.csproj
 
-# Publish a self-contained Release build
-dotnet publish windows/Safetyper.Windows.csproj -c Release -r win-x64 --self-contained true -o dist/Safetyper-App
+# Local Rust Voice Engine (cargo)
+cargo build --release --manifest-path voice-engine/Cargo.toml
 
-# Build the Windows x64 installer (requires Inno Setup)
+# Android Keyboard & Companion APK (JDK 17 + Android SDK 35)
+gradle -p android assembleDebug
+
+# Windows x64 Installer (Inno Setup)
 .\windows\installer\Build-Installer.ps1
 ```
 
@@ -140,10 +151,12 @@ dotnet publish windows/Safetyper.Windows.csproj -c Release -r win-x64 --self-con
 
 ```text
 safetyper/
-├── windows/        # Native WPF desktop app, UI Automation engine, Voice STT, and Inno Setup installer
+├── windows/        # Native WPF desktop app, UI Automation engine, Voice HUD, and Inno Setup installer
 │   ├── assets/     # Application logo (.png, .ico)
 │   └── installer/  # Safetyper.iss & Build-Installer.ps1
-├── docs/           # Monochrome landing & download site (deployed at safetyper.vercel.app)
+├── voice-engine/   # Open-source Rust + sherpa-onnx local STT engine (Parakeet TDT v3, Moonshine, Whisper)
+├── android/        # Native Kotlin pure-View monochrome Android Keyboard IME & Companion App
+├── docs/           # Monochrome landing & download site + hosted Android APK (safetyper.vercel.app)
 ├── src/            # Original Chrome & Firefox browser extension (Bun + Vite)
 └── vercel.json     # Vercel static hosting configuration
 ```

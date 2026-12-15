@@ -387,6 +387,40 @@
 
     .dl-hero:hover::after { left: 140%; }
 
+    .dl-android {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      height: 44px;
+      width: 100%;
+      padding: 0 16px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--white);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      transition: transform 0.2s var(--spring), background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .dl-android:hover {
+      transform: translateY(-1px);
+      background: rgba(255, 255, 255, 0.085);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .dl-android-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+      font-weight: 400;
+    }
+
     .dl-hero:hover {
       background: #eceef2;
       box-shadow: 0 8px 28px rgba(255, 255, 255, 0.18);
@@ -899,7 +933,7 @@
         <div>
           <div class="hero-kicker">
             <span class="dot"></span>
-            <span>Windows 10 &amp; 11 · Silent Writing Instrument</span>
+            <span>Windows 10/11 &amp; Android · Silent Writing &amp; Voice Instrument</span>
           </div>
 
           <h1 class="hero-title">
@@ -911,7 +945,7 @@
           </h1>
 
           <p class="hero-sub">
-            Real-time AI writing across WhatsApp, Gmail, social media, browsers, and every Windows app—powered by your Local LLM, Gemini, or Groq.
+            Real-time AI writing, structured Gmail drafting, and local Rust voice dictation across Windows and Android—powered by your Local LLM, Gemini, or Groq.
           </p>
         </div>
 
@@ -921,15 +955,15 @@
             <div class="dl-tile-id">
               <img src="assets/safetyper-logo.png" alt="Safetyper" />
               <div>
-                <strong>Safetyper for Windows</strong>
-                <span class="js-ver">v0.2.0 · Per-user installer</span>
+                <strong>Download Safetyper</strong>
+                <span class="js-ver">v0.2.0 · Windows x64 &amp; Android</span>
               </div>
             </div>
-            <span class="dl-badge">x64</span>
+            <span class="dl-badge">v0.2.0</span>
           </div>
 
           <a class="dl-hero js-dl js-chime js-hover-tick" href="https://github.com/PradeepSomannavar/safetyper/releases/download/v0.2.0/Safetyper-Setup-0.2.0-win-x64.exe">
-            <span>Download Installer (.exe)</span>
+            <span>Windows Installer (.exe)</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
@@ -937,9 +971,19 @@
             </svg>
           </a>
 
+          <a class="dl-android js-chime js-hover-tick" href="downloads/Safetyper-Android-0.2.0.apk" download="Safetyper-Android-0.2.0.apk">
+            <span style="display:inline-flex;align-items:center;gap:8px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>
+              </svg>
+              <span>Android Keyboard (.apk)</span>
+            </span>
+            <span class="dl-android-meta">6.1 MB ↓</span>
+          </a>
+
           <div class="dl-tile-foot">
-            <span>.NET 8 bundled · Free</span>
-            <button class="sha-copy js-hover-tick" id="shaChip" type="button" title="Copy SHA-256 checksum">
+            <span>Free · Local-first &amp; BYOK</span>
+            <button class="sha-copy js-hover-tick" id="shaChip" type="button" title="Copy Windows SHA-256 checksum">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
               </svg>
@@ -947,7 +991,7 @@
             </button>
           </div>
           <div style="font-size: 11px; color: var(--ink-3); line-height: 1.45; position: relative; z-index: 1;">
-            Unsigned open-source beta — if Windows SmartScreen appears, click <strong style="color: var(--ink-2); font-weight: 500;">More info → Run anyway</strong>.
+            Android: tap the APK to install, then enable <strong style="color: var(--ink-2); font-weight: 500;">Safetyper Keyboard</strong> in Settings. Windows: if SmartScreen appears, click <strong style="color: var(--ink-2); font-weight: 500;">More info → Run anyway</strong>.
           </div>
         </div>
       </section>
@@ -1057,6 +1101,7 @@
         <span class="app-tag">Chrome &amp; Edge</span>
         <span class="app-tag">Notepad</span>
         <span class="app-tag">Electron IDEs</span>
+        <span class="app-tag">Android Keyboard</span>
       </div>
 
       <!-- Interactive Mechanical Keycap Bar -->
@@ -1071,7 +1116,7 @@
 
     <!-- Minimal 1-Line Footer -->
     <footer class="foot">
-      <span>Safetyper · Self-contained Windows x64 installer · Settings preserved across upgrades</span>
+      <span>Safetyper · Windows x64 &amp; Android Keyboard · Local-first &amp; BYOK</span>
       <div class="foot-links">
         <a href="https://github.com/PradeepSomannavar/safetyper" target="_blank" rel="noopener">Source</a>
         <a href="https://github.com/PradeepSomannavar/safetyper/releases/latest" target="_blank" rel="noopener">Release Notes</a>
