@@ -33,3 +33,10 @@ web-ext.config.ts
 # Rust voice engine build artifacts and downloaded runtime DLLs
 voice-engine/target/
 voice-engine/runtime/
+
+# Android build outputs and local SDK paths
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/libs/*.aar
