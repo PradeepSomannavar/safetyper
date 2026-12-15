@@ -10,13 +10,8 @@ internal static class VoiceSound
     private const uint SndNoDefault = 0x0002;
     private const uint SndMemory = 0x0004;
 
-    private static readonly byte[] StartWav = BuildChime(
-        (587.33, 0.000, 0.065, 0.24),   // D5 warm soft attack
-        (880.00, 0.045, 0.095, 0.26));  // A5 crisp ascending lift
-
-    private static readonly byte[] StopWav = BuildChime(
-        (783.99, 0.000, 0.055, 0.20),   // G5
-        (523.25, 0.038, 0.080, 0.18));  // C5 gentle descending confirm
+    private static readonly byte[] StartWav = BuildStartSound();
+    private static readonly byte[] StopWav = BuildStopSound();
 
     private static readonly GCHandle StartPin = GCHandle.Alloc(StartWav, GCHandleType.Pinned);
     private static readonly GCHandle StopPin = GCHandle.Alloc(StopWav, GCHandleType.Pinned);
@@ -33,36 +28,88 @@ internal static class VoiceSound
         catch { /* ignore audio device errors */ }
     }
 
-    private static byte[] BuildChime(params (double FreqHz, double StartSec, double DurationSec, double Gain)[] notes)
+    // Modern tactile micro-click + airy crystalline major-9th harmonic bloom (C6 -> G6 -> D7)
+    private static byte[] BuildStartSound()
     {
-        var totalSec = notes.Max(n => n.StartSec + n.DurationSec) + 0.02;
-        var sampleCount = (int)(SampleRate * totalSec);
-        var mix = new double[sampleCount];
+        const double totalSec = 0.24;
+        var count = (int)(SampleRate * totalSec);
+        var mix = new double[count];
 
-        foreach (var (freq, startSec, durSec, gain) in notes)
+        // 1. Subtle precision switch transient (soft pitch-drop pulse, 16ms)
+        AddPitchDropPulse(mix, startSec: 0.0, durSec: 0.016, startHz: 240, endHz: 95, gain: 0.22);
+
+        // 2. Staggered crystalline harmonic shimmer (velvety detuned sine + soft octave sparkle)
+        AddGlassTone(mix, startSec: 0.008, durSec: 0.170, freqHz: 523.25, gain: 0.20, detuneHz: 1.4);  // C5 warmth
+        AddGlassTone(mix, startSec: 0.022, durSec: 0.165, freqHz: 783.99, gain: 0.18, detuneHz: 1.8);  // G5 fifth
+        AddGlassTone(mix, startSec: 0.040, durSec: 0.175, freqHz: 1174.66, gain: 0.16, detuneHz: 2.2); // D6 airy 9th
+        AddGlassTone(mix, startSec: 0.055, durSec: 0.145, freqHz: 1567.98, gain: 0.08, detuneHz: 2.5); // G6 subtle shimmer
+
+        return EncodeWav(mix);
+    }
+
+    // Sleek magnetic snap-down confirmation (G5 -> C5 + soft low thump)
+    private static byte[] BuildStopSound()
+    {
+        const double totalSec = 0.17;
+        var count = (int)(SampleRate * totalSec);
+        var mix = new double[count];
+
+        AddGlassTone(mix, startSec: 0.000, durSec: 0.085, freqHz: 783.99, gain: 0.16, detuneHz: 1.2); // G5
+        AddGlassTone(mix, startSec: 0.032, durSec: 0.115, freqHz: 523.25, gain: 0.19, detuneHz: 1.0); // C5
+        AddPitchDropPulse(mix, startSec: 0.030, durSec: 0.022, startHz: 165, endHz: 72, gain: 0.18);
+
+        return EncodeWav(mix);
+    }
+
+    private static void AddPitchDropPulse(double[] mix, double startSec, double durSec,
+        double startHz, double endHz, double gain)
+    {
+        var startIdx = (int)(startSec * SampleRate);
+        var len = (int)(durSec * SampleRate);
+        double phase = 0;
+
+        for (var i = 0; i < len && startIdx + i < mix.Length; i++)
         {
-            var startIdx = (int)(startSec * SampleRate);
-            var len = (int)(durSec * SampleRate);
-            var attack = Math.Max(1, (int)(0.006 * SampleRate)); // 6ms click-free fade-in
-
-            for (var i = 0; i < len && startIdx + i < sampleCount; i++)
-            {
-                var t = (double)i / SampleRate;
-                var env = i < attack
-                    ? (double)i / attack
-                    : Math.Exp(-5.5 * (t - 0.006) / durSec);
-                // Fundamental + subtle second harmonic for a tactile glassy tone
-                var wave = Math.Sin(2.0 * Math.PI * freq * t) * 0.85
-                         + Math.Sin(2.0 * Math.PI * (freq * 2.0) * t) * 0.15;
-                mix[startIdx + i] += wave * env * gain;
-            }
+            var p = (double)i / len;
+            var freq = startHz + (endHz - startHz) * p;
+            phase += 2.0 * Math.PI * freq / SampleRate;
+            var env = Math.Sin(Math.PI * p) * Math.Exp(-2.2 * p);
+            mix[startIdx + i] += Math.Sin(phase) * env * gain;
         }
+    }
 
-        var pcm = new byte[sampleCount * 2];
-        for (var i = 0; i < sampleCount; i++)
+    private static void AddGlassTone(double[] mix, double startSec, double durSec,
+        double freqHz, double gain, double detuneHz)
+    {
+        var startIdx = (int)(startSec * SampleRate);
+        var len = (int)(durSec * SampleRate);
+        var attack = Math.Max(1, (int)(0.008 * SampleRate));
+
+        for (var i = 0; i < len && startIdx + i < mix.Length; i++)
         {
-            var clamped = Math.Clamp(mix[i], -0.95, 0.95);
-            var s = (short)(clamped * short.MaxValue);
+            var t = (double)i / SampleRate;
+            var env = i < attack
+                ? (double)i / attack
+                : Math.Exp(-6.2 * (t - 0.008) / durSec);
+
+            // Slight dual-oscillator chorus + gentle 2nd harmonic for a lush modern chime
+            var primary = Math.Sin(2.0 * Math.PI * freqHz * t);
+            var chorus = Math.Sin(2.0 * Math.PI * (freqHz + detuneHz) * t);
+            var overtone = Math.Sin(2.0 * Math.PI * (freqHz * 2.0) * t) * Math.Exp(-10.0 * t / durSec);
+
+            var sample = (primary * 0.56 + chorus * 0.30 + overtone * 0.14) * env * gain;
+            mix[startIdx + i] += sample;
+        }
+    }
+
+    private static byte[] EncodeWav(double[] mix)
+    {
+        var pcm = new byte[mix.Length * 2];
+        for (var i = 0; i < mix.Length; i++)
+        {
+            // Soft tanh limiter to prevent any digital clipping
+            var shaped = Math.Tanh(mix[i] * 1.15);
+            var s = (short)(Math.Clamp(shaped, -0.96, 0.96) * short.MaxValue);
             pcm[i * 2] = (byte)(s & 0xFF);
             pcm[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
         }
