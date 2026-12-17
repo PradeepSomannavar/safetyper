@@ -299,7 +299,12 @@ class SafetyperInputMethodService : InputMethodService() {
             ).apply {
                 marginEnd = (6 * dp).toInt()
             }
-            setOnClickListener { onClick() }
+            setOnClickListener {
+                animate().alpha(0.65f).setDuration(55L).withEndAction {
+                    animate().alpha(1f).setDuration(90L).start()
+                }.start()
+                onClick()
+            }
         }
     }
 
@@ -496,9 +501,17 @@ class SafetyperInputMethodService : InputMethodService() {
         speechRecognizer?.startListening(intent)
     }
 
-    private fun showStatus(msg: String) {
+    private val autoHideStatus = Runnable {
+        statusText?.visibility = View.GONE
+    }
+
+    private fun showStatus(msg: String, persist: Boolean = false) {
+        statusText?.removeCallbacks(autoHideStatus)
         statusText?.text = msg
         statusText?.visibility = View.VISIBLE
+        if (!persist) {
+            statusText?.postDelayed(autoHideStatus, 2600L)
+        }
     }
 
     override fun onDestroy() {
