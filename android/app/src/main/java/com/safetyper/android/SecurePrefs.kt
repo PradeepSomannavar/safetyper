@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class AiProvider { GEMINI, GROQ, LOCAL }
 
@@ -34,6 +36,15 @@ data class VoiceProfile(
         return if (parts.isEmpty()) "" else " Writer voice profile: ${parts.joinToString(" ")}"
     }
 }
+
+data class HistoryItem(
+    val timestamp: Long,
+    val action: String,
+    val provider: String,
+    val elapsedMs: Long,
+    val original: String,
+    val result: String
+)
 
 class SecurePrefs(context: Context) {
     private val prefs: SharedPreferences = try {
@@ -82,6 +93,25 @@ class SecurePrefs(context: Context) {
         get() = prefs.getString("active_voice_model", "moonshine-tiny") ?: "moonshine-tiny"
         set(value) = prefs.edit().putString("active_voice_model", value.trim()).apply()
 
+    var hapticsEnabled: Boolean
+        get() = prefs.getBoolean("kb_haptics", true)
+        set(value) = prefs.edit().putBoolean("kb_haptics", value).apply()
+
+    var keyPopupEnabled: Boolean
+        get() = prefs.getBoolean("kb_popup", true)
+        set(value) = prefs.edit().putBoolean("kb_popup", value).apply()
+
+    var doubleSpacePeriod: Boolean
+        get() = prefs.getBoolean("kb_double_space", true)
+        set(value) = prefs.edit().putBoolean("kb_double_space", value).apply()
+
+    var dictionaryTerms: List<String>
+        get() = (prefs.getString("dictionary_terms", "") ?: "")
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        set(value) = prefs.edit().putString("dictionary_terms", value.joinToString("\n")).apply()
+
     var voiceProfile: VoiceProfile
         get() = VoiceProfile(
             name = prefs.getString("vp_name", "") ?: "",
@@ -95,4 +125,53 @@ class SecurePrefs(context: Context) {
             .putString("vp_signoff", value.signOff.trim())
             .putString("vp_rules", value.styleRules.trim())
             .apply()
+
+    fun getHistory(): List<HistoryItem> {
+        val raw = prefs.getString("rewrite_history_json", "") ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = ArrayList<HistoryItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    HistoryItem(
+                        timestamp = o.optLong("ts", 0L),
+                        action = o.optString("action", "Rewrite"),
+                        provider = o.optString("provider", ""),
+                        elapsedMs = o.optLong("ms", 0L),
+                        original = o.optString("orig", ""),
+                        result = o.optString("res", "")
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addHistory(action: String, elapsedMs: Long, original: String, result: String) {
+        if (result.isBlank()) return
+        val current = getHistory().toMutableList()
+        current.add(0, HistoryItem(System.currentTimeMillis(), action, provider.name, elapsedMs, original, result))
+        val trimmed = current.take(50)
+        val arr = JSONArray()
+        for (item in trimmed) {
+            arr.put(
+                JSONObject()
+                    .put("ts", item.timestamp)
+                    .put("action", item.action)
+                    .put("provider", item.provider)
+                    .put("ms", item.elapsedMs)
+                    .put("orig", item.original)
+                    .put("res", item.result)
+            )
+        }
+        prefs.edit().putString("rewrite_history_json", arr.toString()).apply()
+    }
+
+    fun clearHistory() {
+        prefs.edit().remove("rewrite_history_json").apply()
+    }
 }

@@ -8,48 +8,108 @@ import android.graphics.RectF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.abs
 
 class MonochromeKeyboardView(
     context: Context,
+    private val prefs: SecurePrefs,
     private val onText: (String) -> Unit,
     private val onBackspace: () -> Unit,
+    private val onDoubleSpacePeriod: () -> Unit,
+    private val onCursorMove: (Int) -> Unit,
     private val onEnter: () -> Unit,
     private val onSwitchIme: () -> Unit
 ) : View(context) {
 
-    private data class Key(val label: String, val code: String, val weight: Float = 1f, val special: Boolean = false)
+    private data class Key(
+        val label: String,
+        val code: String,
+        val weight: Float = 1f,
+        val special: Boolean = false,
+        val hint: String? = null,
+        val longPressText: String? = null
+    )
 
     private var symbolsMode = false
     private var shifted = true
     private var capsLock = false
     private var lastShiftTap = 0L
+    private var lastSpaceTap = 0L
     private var pressedKey: Pair<Int, Int>? = null
+    private var pressedRect: RectF? = null
     private var repeatingBackspace = false
+    private var longPressTriggered = false
+    private var spaceScrubbing = false
+    private var lastScrubX = 0f
 
     private val bgColor = Color.parseColor("#08090A")
-    private val keyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#16181D") }
+    private val keyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#16181E") }
     private val specialFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#101217") }
-    private val activeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2A2E38") }
+    private val activeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2E3340") }
+    private val enterFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F7F8F8") }
+    private val popupFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1E212B") }
     private val keyBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#242730")
+        color = Color.parseColor("#262A35")
         style = Paint.Style.STROKE
         strokeWidth = 1f * resources.displayMetrics.density
+    }
+    private val popupBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#52586A")
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * resources.displayMetrics.density
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#F7F8F8")
         textAlign = Paint.Align.CENTER
     }
-    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#B4B9C4")
+    private val darkTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#08090A")
         textAlign = Paint.Align.CENTER
     }
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#A5ABB8")
+        textAlign = Paint.Align.CENTER
+    }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#656B7A")
+        textAlign = Paint.Align.RIGHT
+    }
+    private val popupTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+    }
+
     private val keyRect = RectF()
+    private val popupRect = RectF()
 
     private val backspaceRepeater = object : Runnable {
         override fun run() {
             if (!repeatingBackspace) return
             onBackspace()
-            postDelayed(this, 55L)
+            postDelayed(this, 52L)
+        }
+    }
+
+    private val longPressRunnable = Runnable {
+        val hit = pressedKey ?: return@Runnable
+        val rows = currentRows()
+        if (hit.first < rows.size && hit.second < rows[hit.first].size) {
+            val lp = rows[hit.first][hit.second].longPressText
+            if (lp != null) {
+                longPressTriggered = true
+                if (prefs.hapticsEnabled) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                onText(lp)
+                pressedKey = null
+                pressedRect = null
+                invalidate()
+            }
+        }
+    }
+
+    fun setAutoShift(enable: Boolean) {
+        if (!capsLock && shifted != enable) {
+            shifted = enable
+            invalidate()
         }
     }
 
@@ -71,18 +131,25 @@ class MonochromeKeyboardView(
             )
         }
         val up = shifted || capsLock
-        fun ch(s: String) = Key(if (up) s.uppercase() else s, if (up) s.uppercase() else s)
+        val topLetters = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
+        val topDigits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        fun ch(s: String, hint: String? = null) = Key(
+            label = if (up) s.uppercase() else s,
+            code = if (up) s.uppercase() else s,
+            hint = hint,
+            longPressText = hint
+        )
         return listOf(
-            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map(::ch),
-            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map(::ch),
-            listOf(Key(if (capsLock) "⇪" else if (shifted) "⇧" else "⇧", "SHIFT", 1.5f, true)) +
-                listOf("z", "x", "c", "v", "b", "n", "m").map(::ch) +
+            topLetters.mapIndexed { idx, s -> ch(s, topDigits[idx]) },
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map { ch(it) },
+            listOf(Key(if (capsLock) "⇪" else "⇧", "SHIFT", 1.5f, true)) +
+                listOf("z", "x", "c", "v", "b", "n", "m").map { ch(it) } +
                 listOf(Key("⌫", "DEL", 1.5f, true)),
             listOf(
                 Key("?123", "MODE", 1.4f, true),
-                Key(",", ",", 1f, true),
+                Key(",", ",", 1f, true, longPressText = "@"),
                 Key("Safetyper", "SPACE", 4.3f, false),
-                Key(".", ".", 1f, true),
+                Key(".", ".", 1f, true, longPressText = "?"),
                 Key("↵", "ENTER", 1.8f, true)
             )
         )
@@ -90,7 +157,7 @@ class MonochromeKeyboardView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = (218 * resources.displayMetrics.density).toInt()
+        val h = (230 * resources.displayMetrics.density).toInt()
         setMeasuredDimension(w, h)
     }
 
@@ -98,14 +165,20 @@ class MonochromeKeyboardView(
         canvas.drawColor(bgColor)
         val dp = resources.displayMetrics.density
         val rows = currentRows()
-        val padH = 4f * dp
-        val padV = 5f * dp
+        val padH = 4.5f * dp
+        val padV = 6f * dp
         val gap = 4.5f * dp
         val rowH = (height - padV * 2 - gap * (rows.size - 1)) / rows.size
-        val radius = 7f * dp
+        val radius = 8f * dp
 
-        textPaint.textSize = 18f * dp
-        subPaint.textSize = 13.5f * dp
+        textPaint.textSize = 18.5f * dp
+        darkTextPaint.textSize = 18.5f * dp
+        subPaint.textSize = 12.5f * dp
+        hintPaint.textSize = 9.5f * dp
+        popupTextPaint.textSize = 24f * dp
+
+        var activePopupKey: Key? = null
+        var activePopupRect: RectF? = null
 
         rows.forEachIndexed { rIdx, row ->
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
@@ -120,34 +193,91 @@ class MonochromeKeyboardView(
                 val isPressed = pressedKey == (rIdx to cIdx)
                 val isActiveShift = key.code == "SHIFT" && (shifted || capsLock)
                 val fill = when {
+                    key.code == "ENTER" && !isPressed -> enterFill
                     isPressed || isActiveShift -> activeFill
                     key.special -> specialFill
                     else -> keyFill
                 }
                 canvas.drawRoundRect(keyRect, radius, radius, fill)
-                canvas.drawRoundRect(keyRect, radius, radius, keyBorder)
+                if (key.code != "ENTER" || isPressed) {
+                    canvas.drawRoundRect(keyRect, radius, radius, keyBorder)
+                }
 
-                val p = if (key.code == "SPACE" || key.code == "MODE") subPaint else textPaint
+                if (key.hint != null) {
+                    canvas.drawText(key.hint, keyRect.right - 4.5f * dp, keyRect.top + 11.5f * dp, hintPaint)
+                }
+
+                val p = when {
+                    key.code == "ENTER" && !isPressed -> darkTextPaint
+                    key.code == "SPACE" || key.code == "MODE" -> subPaint
+                    else -> textPaint
+                }
                 val textY = keyRect.centerY() - (p.descent() + p.ascent()) / 2f
                 canvas.drawText(key.label, keyRect.centerX(), textY, p)
+
+                if (isPressed && !key.special && key.code != "SPACE" && prefs.keyPopupEnabled) {
+                    activePopupKey = key
+                    activePopupRect = RectF(keyRect)
+                }
                 x += kw + gap
             }
+        }
+
+        // Draw floating keycap preview above the pressed letter
+        val popKey = activePopupKey
+        val baseRect = activePopupRect
+        if (popKey != null && baseRect != null) {
+            val pw = baseRect.width() * 1.28f
+            val ph = baseRect.height() * 1.15f
+            val left = (baseRect.centerX() - pw / 2f).coerceIn(4f * dp, width - pw - 4f * dp)
+            val top = (baseRect.top - ph - 6f * dp).coerceAtLeast(2f * dp)
+            popupRect.set(left, top, left + pw, top + ph)
+            canvas.drawRoundRect(popupRect, 10f * dp, 10f * dp, popupFill)
+            canvas.drawRoundRect(popupRect, 10f * dp, 10f * dp, popupBorder)
+            val py = popupRect.centerY() - (popupTextPaint.descent() + popupTextPaint.ascent()) / 2f
+            canvas.drawText(popKey.label, popupRect.centerX(), py, popupTextPaint)
         }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val dp = resources.displayMetrics.density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = hitTest(event.x, event.y)
                 pressedKey = hit
+                longPressTriggered = false
+                spaceScrubbing = false
+                lastScrubX = event.x
                 invalidate()
                 if (hit != null) {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (prefs.hapticsEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     val key = currentRows()[hit.first][hit.second]
                     if (key.code == "DEL") {
                         onBackspace()
                         repeatingBackspace = true
-                        postDelayed(backspaceRepeater, 360L)
+                        postDelayed(backspaceRepeater, 340L)
+                    } else if (key.longPressText != null) {
+                        postDelayed(longPressRunnable, 380L)
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val hit = pressedKey
+                if (hit != null) {
+                    val rows = currentRows()
+                    if (hit.first < rows.size && hit.second < rows[hit.first].size &&
+                        rows[hit.first][hit.second].code == "SPACE"
+                    ) {
+                        val dx = event.x - lastScrubX
+                        val step = 14f * dp
+                        if (abs(dx) >= step) {
+                            spaceScrubbing = true
+                            val delta = if (dx > 0) 1 else -1
+                            onCursorMove(delta)
+                            lastScrubX = event.x
+                            if (prefs.hapticsEnabled) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
                     }
                 }
                 return true
@@ -156,20 +286,26 @@ class MonochromeKeyboardView(
                 val hit = pressedKey
                 repeatingBackspace = false
                 removeCallbacks(backspaceRepeater)
+                removeCallbacks(longPressRunnable)
                 pressedKey = null
-                if (hit != null) {
+                pressedRect = null
+                if (hit != null && !longPressTriggered && !spaceScrubbing) {
                     val rows = currentRows()
                     if (hit.first < rows.size && hit.second < rows[hit.first].size) {
                         handleKey(rows[hit.first][hit.second])
                     }
                 }
+                spaceScrubbing = false
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 repeatingBackspace = false
+                spaceScrubbing = false
                 removeCallbacks(backspaceRepeater)
+                removeCallbacks(longPressRunnable)
                 pressedKey = null
+                pressedRect = null
                 invalidate()
                 return true
             }
@@ -179,8 +315,18 @@ class MonochromeKeyboardView(
 
     private fun handleKey(key: Key) {
         when (key.code) {
-            "DEL" -> { /* already fired on ACTION_DOWN */ }
-            "SPACE" -> onText(" ")
+            "DEL" -> { /* fired on ACTION_DOWN */ }
+            "SPACE" -> {
+                val now = System.currentTimeMillis()
+                if (prefs.doubleSpacePeriod && now - lastSpaceTap < 320L) {
+                    onDoubleSpacePeriod()
+                    lastSpaceTap = 0L
+                    if (!capsLock) shifted = true
+                } else {
+                    onText(" ")
+                    lastSpaceTap = now
+                }
+            }
             "ENTER" -> {
                 onEnter()
                 if (!capsLock) shifted = true
@@ -208,8 +354,8 @@ class MonochromeKeyboardView(
     private fun hitTest(tx: Float, ty: Float): Pair<Int, Int>? {
         val dp = resources.displayMetrics.density
         val rows = currentRows()
-        val padH = 4f * dp
-        val padV = 5f * dp
+        val padH = 4.5f * dp
+        val padV = 6f * dp
         val gap = 4.5f * dp
         val rowH = (height - padV * 2 - gap * (rows.size - 1)) / rows.size
         val rIdx = ((ty - padV) / (rowH + gap)).toInt().coerceIn(0, rows.size - 1)
