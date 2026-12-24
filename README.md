@@ -211,7 +211,7 @@ Measured on a standard laptop CPU + RTX 3050 (4 GB VRAM) running **100% locally*
 
 Safetyper ships a standalone, open-source Rust HTTP daemon (`127.0.0.1:8082`) powered by `sherpa-onnx`—managed automatically by Safetyper and usable by any OpenAI-compatible STT client:
 
-- **Multi-profile ONNX models** (downloaded on demand): `parakeet-tdt-v3` (465 MB), `moonshine-tiny` (102 MB), `whisper-turbo` (537 MB, 99+ languages / Hinglish).
+- **Multi-profile ONNX models** (downloaded on demand): `transcribepsy2-0.6b` (640 MB, 19% fewer errors than Parakeet v3), `parakeet-tdt-v3` (465 MB), `moonshine-tiny` (102 MB), `whisper-turbo` (537 MB, 99+ languages / Hinglish).
 - **Endpoints:** `GET /health`, `GET /v1/models`, `POST /v1/models/download`, `POST /v1/models/select`, `POST /inference`, `POST /v1/audio/transcriptions`.
 - **CLI:** `safetyper-voice models`, `safetyper-voice download <id>`, `safetyper-voice transcribe <file.wav>`.
 

@@ -19,16 +19,30 @@ data class AndroidVoiceModelSpec(
     val description: String,
     val sizeMb: Int,
     val archiveDir: String,
-    val downloadUrl: String
+    val downloadUrl: String = "",
+    val directFiles: List<Pair<String, String>> = emptyList()
 )
 
 class VoiceModelManager(private val context: Context) {
     companion object {
         val CATALOG = listOf(
             AndroidVoiceModelSpec(
+                id = "transcribepsy2-0.6b",
+                name = "TranscribePsy2 0.6B (INT8)",
+                description = "New · 19% fewer errors than Parakeet v3 · 25 languages at the same speed",
+                sizeMb = 640,
+                archiveDir = "sherpa-onnx-transcribepsy2-0.6b-int8",
+                directFiles = listOf(
+                    "encoder.int8.onnx" to "https://huggingface.co/mujoosmanovic/sherpa-onnx-transcribepsy2-0.6b-int8/resolve/main/encoder.int8.onnx",
+                    "decoder.int8.onnx" to "https://huggingface.co/mujoosmanovic/sherpa-onnx-transcribepsy2-0.6b-int8/resolve/main/decoder.int8.onnx",
+                    "joiner.int8.onnx" to "https://huggingface.co/mujoosmanovic/sherpa-onnx-transcribepsy2-0.6b-int8/resolve/main/joiner.int8.onnx",
+                    "tokens.txt" to "https://huggingface.co/mujoosmanovic/sherpa-onnx-transcribepsy2-0.6b-int8/resolve/main/tokens.txt"
+                )
+            ),
+            AndroidVoiceModelSpec(
                 id = "moonshine-tiny",
                 name = "Moonshine Tiny EN (INT8)",
-                description = "Recommended for mobile · Ultra-fast (~102 MB) on any Android CPU",
+                description = "Lightweight (~102 MB) · Instant on any Android CPU",
                 sizeMb = 102,
                 archiveDir = "sherpa-onnx-moonshine-tiny-en-int8",
                 downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
@@ -36,7 +50,7 @@ class VoiceModelManager(private val context: Context) {
             AndroidVoiceModelSpec(
                 id = "parakeet-tdt-v3",
                 name = "NVIDIA Parakeet TDT v3 (INT8)",
-                description = "Flagship accuracy · English + 25 European languages with punctuation",
+                description = "Fast English + 25 European languages with native punctuation",
                 sizeMb = 465,
                 archiveDir = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
                 downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
@@ -62,20 +76,49 @@ class VoiceModelManager(private val context: Context) {
             files.any { it.name.contains("tokens") && it.name.endsWith(".txt") }
     }
 
-    fun isOnDeviceRuntimeAvailable(): Boolean {
-        return try {
-            Class.forName("com.k2fsa.sherpa.onnx.OfflineRecognizer")
-            true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     suspend fun downloadAndExtract(
         spec: AndroidVoiceModelSpec,
         onProgress: (percent: Int, stage: String) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
+            if (spec.directFiles.isNotEmpty()) {
+                val targetDir = modelDir(spec).apply { mkdirs() }
+                val expectedTotal = maxOf(1L, spec.sizeMb * 1_048_576L)
+                var downloaded = 0L
+                onProgress(1, "Downloading")
+
+                for ((filename, url) in spec.directFiles) {
+                    val part = File(targetDir, "$filename.part")
+                    val dest = File(targetDir, filename)
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "safetyper-android/0.2.0")
+                        .build()
+                    http.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            return@withContext Result.failure(IllegalStateException("$filename HTTP ${resp.code}"))
+                        }
+                        val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Empty body"))
+                        body.byteStream().use { input ->
+                            FileOutputStream(part).use { out ->
+                                val buf = ByteArray(32 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                    downloaded += n
+                                    val pct = ((downloaded * 99) / expectedTotal).toInt().coerceIn(1, 99)
+                                    onProgress(pct, "Downloading $pct%")
+                                }
+                            }
+                        }
+                    }
+                    part.renameTo(dest)
+                }
+                onProgress(100, "Ready")
+                return@withContext Result.success(targetDir)
+            }
+
             val part = File(modelsRoot, "${spec.id}.tar.bz2.part")
             onProgress(1, "Downloading")
 
